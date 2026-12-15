@@ -3,7 +3,7 @@
 
 // Libraries
 #include <GPIO_Setup.h>
-#include "myRTOS_Logic.h"
+#include "rtos_objects.h"
 #include <esp_log.h>
 
 // Function Declarations

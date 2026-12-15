@@ -10,7 +10,7 @@ extern "C" {
     #include <GPIO_Setup.h>
 }
 #include <esp_attr.h> // IRAM
-#include "myRTOS_Logic.h"
+#include "rtos_objects.h"
 #include <esp_log.h>
 
 // Variables

@@ -4,7 +4,7 @@
 // Libraries
 #include <ssd1306/ssd1306.h>
 #include <driver/i2c_master.h>
-#include "myRTOS_Logic.h" // For SensorData and DisplayMode (if included or forward declared)
+#include "rtos_objects.h" // For SensorData and DisplayMode (if included or forward declared)
 #include "myROTARYENCODER_Setup.hpp" // For DisplayMode enum if needed
 #include <stdio.h>
 
