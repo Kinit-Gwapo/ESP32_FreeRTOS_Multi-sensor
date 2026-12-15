@@ -1,5 +1,7 @@
 #pragma once
 
+#include "esp_err.h"
+
 namespace app
 {
     class AppSensor
@@ -10,6 +12,22 @@ namespace app
             NORMAL,
             LOW_TEMPERATURE,
             HIGH_TEMPERATURE
+        };
+
+        typedef struct
+        {
+            float dht22_temp;
+            float dht22_humid;
+            int lightLevel;
+            bool motionDetected;
+        } SensorData;
+
+        enum class DisplayMode
+        {
+            TEMPERATURE,
+            HUMIDITY,
+            LIGHT,
+            MOTION
         };
 
         void sensor_init(void);
@@ -34,5 +52,9 @@ namespace app
 
         AlarmState evaluate_temperature(float temp);
         void buzzer_update(AlarmState new_result);
+
+        esp_err_t ldr_evaluate_percentage(int *percentage, int *raw_value_out);
+
+        void ssd1306_screen_update(SensorData *data, uint8_t current_mode, bool is_system_active);
     };
 }

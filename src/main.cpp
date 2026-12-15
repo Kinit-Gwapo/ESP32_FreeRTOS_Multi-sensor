@@ -1,17 +1,17 @@
 #include "myROTARYENCODER_Setup.hpp" // Poll Rotary input
-#include "myESP_SSD1306_I2C_Setup.h" // OLED Display I2C Automated Driver Setup
 #include <string> // For String Printing
 #include "mySYSTEMSTATE_Logic.h"
 
 #include "dht.hpp"
-#include "ldr.hpp"
 #include "pir.hpp"
 
 #include "AppSensor.hpp"
+#include "AppTasks.hpp"
 
 namespace
 {
     app::AppSensor app_sensor;
+    app::AppTasks  app_tasks;
 }
 
 const char *SERIALMONITOR_TAG = "MAIN APP"; // ESP_LOG Tagname
@@ -59,7 +59,7 @@ void DisplayTask(void *pvParameters)
 {
     SensorData receivedDataforDisplayTask = {0.0f, 0.0f, 0, false};
     uint8_t currentMode = 0;
-    myI2C_Config();
+    ssd1306_setup();
 
     while (true)
     {

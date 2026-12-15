@@ -127,6 +127,127 @@ namespace app
         }
     }
 
+    esp_err_t AppSensor::ldr_evaluate_percentage(int *percentage, int *raw_value_out)
+    {
+        int raw_value = 0;
+
+        esp_err_t err = adc_oneshot_read(static_cast<adc_oneshot_unit_handle_t>(ldr_handle), ADC_CHANNEL_0, &raw_value);
+        
+        if(err == ESP_OK) {
+            const int raw_dark = 4063;
+            const int raw_bright = 32;
+
+            if(raw_value > raw_dark) raw_value = raw_dark;
+            if(raw_value < raw_bright) raw_value = raw_bright;
+
+            *percentage = ((raw_dark - raw_value) * 100) / (raw_dark - raw_bright);
+
+            if(raw_value_out != NULL) *raw_value_out = raw_value;
+        }
+
+        return err;
+    }
+
+    void AppSensor::ssd1306_screen_update(SensorData *data, uint8_t current_mode, bool is_system_active)
+    {
+        char temp_text[16];
+
+        if (is_system_active)
+        {
+            ssd1306_clear(static_cast<ssd1306_handle_t>(ssd1306_display_handle));
+            ssd1306_draw_text(
+                static_cast<ssd1306_handle_t>(ssd1306_display_handle),
+                0,
+                0,
+                "ROOM MONITOR",
+                true
+            );
+
+            switch((DisplayMode)current_mode) {
+                case DisplayMode::TEMPERATURE:
+                    ssd1306_draw_text(
+                        static_cast<ssd1306_handle_t>(ssd1306_display_handle),
+                        0,
+                        20,
+                        "TEMPERATURE",
+                        true
+                    );
+
+                    snprintf(
+                        temp_text,
+                        sizeof(temp_text),
+                        "%.1f C", data->dht22_temp
+                    );
+                    break;
+
+                case DisplayMode::HUMIDITY:
+                    ssd1306_draw_text(
+                        static_cast<ssd1306_handle_t>(ssd1306_display_handle),
+                        0,
+                        20,
+                        "HUMIDITY",
+                        true
+                    );
+
+                    snprintf(
+                        temp_text,
+                        sizeof(temp_text),
+                        "%.1f RH",
+                        data->dht22_humid
+                    );     
+                    break;
+
+                case DisplayMode::LIGHT:
+                    ssd1306_draw_text(
+                        static_cast<ssd1306_handle_t>(ssd1306_display_handle),
+                        0,
+                        20,
+                        "LIGHT",
+                        true
+                    );
+
+                    snprintf(
+                        temp_text,
+                        sizeof(temp_text),
+                        "%d%%",
+                        data->lightLevel
+                    );
+                    break;
+
+                case DisplayMode::MOTION:
+                    ssd1306_draw_text(
+                        static_cast<ssd1306_handle_t>(ssd1306_display_handle),
+                        0,
+                        20,
+                        "MOTION",
+                        true
+                    );
+
+                    snprintf(
+                        temp_text,
+                        sizeof(temp_text),
+                        "%s",
+                        data->motionDetected ? "DETECTED" : "CLEAR"
+                    );
+                    break;
+            }
+
+            ssd1306_draw_text(
+                static_cast<ssd1306_handle_t>(ssd1306_display_handle),
+                0,
+                32,
+                temp_text,
+                true
+            );
+
+            ssd1306_display(static_cast<ssd1306_handle_t>(ssd1306_display_handle));
+        } else {
+            ssd1306_clear(static_cast<ssd1306_handle_t>(ssd1306_display_handle));
+
+            ssd1306_display(static_cast<ssd1306_handle_t>(ssd1306_display_handle));
+        }
+    }
+
     void AppSensor::sensor_init(void)
     {
         buzzer_setup();
