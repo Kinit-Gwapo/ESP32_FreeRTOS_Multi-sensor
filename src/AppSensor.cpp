@@ -1,35 +1,32 @@
+#include "esp_rom_sys.h"
 #include "esp_adc/adc_oneshot.h"
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "driver/i2c_master.h"
 
-#include "ssd1306/ssd1306.h"
+#include "ssd1306.h"
 
 #include "AppSensor.hpp"
+#include "AppTasks.hpp"
 
 namespace app
 {
     void AppSensor::buzzer_setup(void)
     {
-        ledc_timer_config_t tim_cfg =
-        {
-            .speed_mode = LEDC_LOW_SPEED_MODE,
-            .duty_resolution = LEDC_TIMER_8_BIT,
-            .timer_num = LEDC_TIMER_0,
-            .freq_hz = 2000,
-            .clk_cfg = LEDC_AUTO_CLK
-        };
+        ledc_timer_config_t tim_cfg = {};
+        tim_cfg.speed_mode = LEDC_LOW_SPEED_MODE;
+        tim_cfg.duty_resolution = LEDC_TIMER_8_BIT;
+        tim_cfg.timer_num = LEDC_TIMER_0;
+        tim_cfg.freq_hz = 2000;
+        tim_cfg.clk_cfg = LEDC_AUTO_CLK;
 
-        ledc_channel_config_t chan_cfg =
-        {
-            .gpio_num = (1ULL << BUZZER_PIN),
-            .speed_mode = LEDC_LOW_SPEED_MODE,
-            .channel = LEDC_CHANNEL_0,
-            .intr_type = LEDC_INTR_DISABLE,
-            .timer_sel = LEDC_TIMER_0,
-            .duty = 127,
-            .hpoint = 0,
-        };
+        ledc_channel_config_t chan_cfg = {};
+        chan_cfg.gpio_num = BUZZER_PIN;
+        chan_cfg.speed_mode = LEDC_LOW_SPEED_MODE;
+        chan_cfg.channel = LEDC_CHANNEL_0;
+        chan_cfg.timer_sel = LEDC_TIMER_0;
+        chan_cfg.duty = 127;
+        chan_cfg.hpoint = 0;
 
         ESP_ERROR_CHECK(ledc_timer_config(&tim_cfg));
         ESP_ERROR_CHECK(ledc_channel_config(&chan_cfg));
@@ -47,6 +44,32 @@ namespace app
         };
 
         ESP_ERROR_CHECK(gpio_config(&cfg));
+    }
+
+    void AppSensor::encoder_setup(void) {
+        gpio_config_t clk_cfg =
+        {
+            .pin_bit_mask = 1ULL << CLK_PIN,
+            .mode = GPIO_MODE_INPUT,
+            .pull_up_en = GPIO_PULLUP_DISABLE,
+            .pull_down_en = GPIO_PULLDOWN_DISABLE,
+            .intr_type = GPIO_INTR_POSEDGE
+        };
+
+        gpio_config_t dt_cfg =
+        {
+            .pin_bit_mask = 1ULL << DT_PIN,
+            .mode = GPIO_MODE_INPUT,
+            .pull_up_en = GPIO_PULLUP_DISABLE,
+            .pull_down_en = GPIO_PULLDOWN_DISABLE,
+            .intr_type = GPIO_INTR_DISABLE
+        };
+
+        ESP_ERROR_CHECK(gpio_config(&clk_cfg));
+        ESP_ERROR_CHECK(gpio_config(&dt_cfg));
+
+        gpio_install_isr_service(0);
+        gpio_isr_handler_add(static_cast<gpio_num_t>(CLK_PIN), isr, this);
     }
 
     void AppSensor::ldr_adc_setup(void)
@@ -248,10 +271,162 @@ namespace app
         }
     }
 
+    esp_err_t IRAM_ATTR AppSensor::dht_signal_bits(uint8_t *data)
+    {
+        for (int i = 0; i < 40; i++)
+        {
+            timeout = 0;
+
+            while (gpio_get_level(static_cast<gpio_num_t>(DHT_PIN)) == 0)
+            {
+                esp_rom_delay_us(1);
+
+                if (++timeout > 50)
+                {
+                    return ESP_ERR_FLASH_BASE;
+                }
+            }
+
+            uint8_t high_duration = 0;
+
+            while (gpio_get_level(static_cast<gpio_num_t>(DHT_PIN)) != 0)
+            {
+                esp_rom_delay_us(1);
+
+                if (++high_duration > 70)
+                {
+                    return ESP_ERR_INVALID_STATE;
+                }
+            }
+
+            if (high_duration > 28)
+            {
+                data[i / 8] |= (1 << (7 - (i % 8)));
+            }
+        }
+
+        return ESP_OK;
+    }
+
+    esp_err_t IRAM_ATTR AppSensor::dht_signal_dht(float *temp, float *humid) {
+        uint8_t data[5] = {0};
+        esp_err_t status = AppTasks::dht_receive_critical(*this, data);
+        if (status != ESP_OK) {
+            return status;
+        }
+
+        // Checksum for data
+        if((uint8_t)(data[0] + data[1] + data[2] + data[3]) != data[4]) {
+            return ESP_ERR_NO_MEM;
+        }
+
+        // Combines integer and decimal point data into a 16 bit integer
+        int16_t raw_humidity = (data[0] << 8) | data[1];
+        int16_t raw_temperature = (data[2] << 8) | data[3];
+
+        // Negative Temperature Handling
+        if (raw_temperature & 0x8000) {
+            raw_temperature &= 0x7FFF;
+            *temp = ((float)raw_temperature / 10.0) * -1.0;
+        } else {
+            *temp = (float)raw_temperature / 10.0;
+        }
+
+        // Humidity
+        *humid = (float)raw_humidity / 10.0;
+        return ESP_OK;
+    }
+
+    esp_err_t AppSensor::dht_begin(float *temp, float *humid) {
+        gpio_set_level(static_cast<gpio_num_t>(DHT_PIN), 1);
+        gpio_set_level(static_cast<gpio_num_t>(DHT_PIN), 0);
+        AppTasks::dht_start_delay();
+        gpio_set_level(static_cast<gpio_num_t>(DHT_PIN), 1);
+        esp_rom_delay_us(40);
+
+        timeout = 0;
+        while(gpio_get_level(static_cast<gpio_num_t>(DHT_PIN)) != 0) {
+            esp_rom_delay_us(1);
+            if(++timeout > 50) {
+                return ESP_ERR_TIMEOUT;
+            }
+        }
+
+        timeout = 0;
+        while(gpio_get_level(static_cast<gpio_num_t>(DHT_PIN)) == 0) {
+            esp_rom_delay_us(1);
+            if(++timeout > 80) {
+                return ESP_ERR_TIMEOUT;
+            }
+        }
+
+        timeout = 0;
+        while(gpio_get_level(static_cast<gpio_num_t>(DHT_PIN)) != 0) {
+            esp_rom_delay_us(1);
+            if(++timeout > 80) {
+                return ESP_ERR_TIMEOUT;
+            }
+        }
+
+        return dht_signal_dht(temp, humid);
+    }
+
+    bool AppSensor::pir_read(void)
+    {
+        return gpio_get_level(static_cast<gpio_num_t>(PIR_PIN));
+    }
+
+    // ISR Handler for Led & Buzzer Controller
+    void IRAM_ATTR AppSensor::isr(void *arg) {
+        AppSensor *self = static_cast<AppSensor *>(arg);
+        // Only CLK triggers this. We just check what DT is doing right now.
+        int dt_level = !gpio_get_level(static_cast<gpio_num_t>(DT_PIN));
+    
+        if (dt_level == 1) {
+            self->encoder_course = 1;   // Clockwise
+        } else {
+            self->encoder_course = -1;  // Counter-clockwise
+        }
+        self->encoder_new = true;
+    }
+
+    void AppSensor::encoder_clockwise(void) {
+        switch (current_display_mode) {
+            case DisplayMode::TEMPERATURE: current_display_mode = DisplayMode::HUMIDITY; break;
+            case DisplayMode::HUMIDITY:    current_display_mode = DisplayMode::LIGHT; break;
+            case DisplayMode::LIGHT:       current_display_mode = DisplayMode::MOTION; break;
+            case DisplayMode::MOTION:      current_display_mode = DisplayMode::TEMPERATURE; break;
+        }
+    }
+
+    void AppSensor::encoder_counterclockwise(void) {
+        switch (current_display_mode) {
+            case DisplayMode::TEMPERATURE: current_display_mode = DisplayMode::MOTION; break;
+            case DisplayMode::MOTION:      current_display_mode = DisplayMode::LIGHT; break;
+            case DisplayMode::LIGHT:       current_display_mode = DisplayMode::HUMIDITY; break;
+            case DisplayMode::HUMIDITY:    current_display_mode = DisplayMode::TEMPERATURE; break;
+        }
+    }
+
+    AppSensor::DisplayMode AppSensor::encoder_state(void) {
+        if(encoder_new) {
+            if(encoder_course > 0) {
+                encoder_clockwise();
+            } else if(encoder_course < 0) {
+                encoder_counterclockwise();
+            }
+            encoder_new = false;
+            encoder_course = 0;
+        }
+
+        return current_display_mode;
+    }
+
     void AppSensor::sensor_init(void)
     {
         buzzer_setup();
         dht_setup();
+        encoder_setup();
         ldr_adc_setup();
         ssd1306_setup();
         pir_setup();
