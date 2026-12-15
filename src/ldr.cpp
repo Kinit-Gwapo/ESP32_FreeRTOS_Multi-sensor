@@ -1,26 +1,8 @@
-#include <esp_adc/adc_oneshot.h>
+
 
 #include "ldr.hpp"
 
 adc_oneshot_unit_handle_t ldr_handle = NULL;
-
-esp_err_t ldr_adc_setup(void) {
-    adc_oneshot_unit_init_cfg_t init_cfg = {
-        .unit_id = ADC_UNIT_2,
-        .clk_src = ADC_RTC_CLK_SRC_DEFAULT,
-        .ulp_mode = ADC_ULP_MODE_DISABLE
-    };
-
-    adc_oneshot_chan_cfg_t chan_cfg = {
-        .atten = ADC_ATTEN_DB_12,
-        .bitwidth = ADC_BITWIDTH_12
-    };
-
-    ESP_ERROR_CHECK(adc_oneshot_new_unit(&init_cfg, &ldr_handle));
-    ESP_ERROR_CHECK(adc_oneshot_config_channel(ldr_handle, ADC_CHANNEL_0, &chan_cfg));
-
-    return ESP_OK;
-}
 
 esp_err_t ldr_read_percentage(int *percentage, int *raw_value_out) {
     int raw_value = 0;

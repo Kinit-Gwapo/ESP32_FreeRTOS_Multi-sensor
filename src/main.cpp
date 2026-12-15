@@ -3,10 +3,16 @@
 #include <string> // For String Printing
 #include "mySYSTEMSTATE_Logic.h"
 
-#include "buzzer.hpp"
 #include "dht.hpp"
 #include "ldr.hpp"
 #include "pir.hpp"
+
+#include "AppSensor.hpp"
+
+namespace
+{
+    app::AppSensor app_sensor;
+}
 
 const char *SERIALMONITOR_TAG = "MAIN APP"; // ESP_LOG Tagname
 
@@ -84,13 +90,13 @@ void InputTask(void *pvParameters) {
 }
 
 void AlarmTask(void *pvParameters) {
-    SensorData receivedDataforAlarmTask = {0.0f, 0.0f, 0, false};
+    SensorData sensor_data = {};
 
     while (true)
     {
-        if (xQueueReceive(alarmQueue, &receivedDataforAlarmTask, portMAX_DELAY) == pdPASS)
+        if (xQueueReceive(alarmQueue, &sensor_data, portMAX_DELAY) == pdPASS)
         {
-            AlarmState currentResult = evaluateTemperature(receivedDataforAlarmTask.dht22_temp);
+            AlarmState currentResult = evaluateTemperature(sensor_data.dht22_temp);
             buzzer_Update(currentResult);
         }
     }
@@ -148,9 +154,6 @@ extern "C" void app_main()
 {
     ESP_LOGI(SERIALMONITOR_TAG, "\nBCA152 FreeRTOS Multi-sensor\nSystem Starting...");
 
-    buzzer_setup();
-    dht_setup();
-    ldr_adc_setup();
-    pir_setup();
+    app_sensor.sensor_init();
     rtos_objects_init();
 }

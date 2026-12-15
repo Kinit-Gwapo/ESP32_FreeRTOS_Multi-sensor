@@ -1,8 +1,6 @@
 #ifndef DHT_H
 #define DHT_H
 
-#define DHT_PIN GPIO_NUM_23
-
 #include <esp_err.h>
 
 /*
@@ -41,8 +39,6 @@
             | Data Signal  | High Logic   |
 */
 
-// Function Declarations
-void dht_setup();
 esp_err_t dht22_start(float *temp, float *humid); // returns float value of temperature and humidity
 
 #endif

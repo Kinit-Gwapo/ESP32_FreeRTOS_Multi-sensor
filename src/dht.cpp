@@ -96,16 +96,3 @@ esp_err_t dht22_start(float *temp, float *humid) {
 
     return receive_DHT22_Signal(temp, humid);
 }
-
-void dht_setup() {
-    gpio_config_t cfg =
-    {
-        .pin_bit_mask = 1ULL << DHT_PIN,
-        .mode = GPIO_MODE_INPUT_OUTPUT_OD,
-        .pull_up_en = GPIO_PULLUP_DISABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE
-    };
-
-    ESP_ERROR_CHECK(gpio_config(&cfg));
-}
