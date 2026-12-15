@@ -240,7 +240,61 @@ The system state machine operates on a continuous evaluation loop between two pr
 
 ## Repository Structure
 
+```text
+ESP32_FreeRTOS_Multi-sensor/
+│
+├── include/
+│   ├── AppSensor.hpp
+│   └── AppTasks.hpp
+│
+├── src/
+│   ├── AppSensor.cpp
+│   ├── AppTasks.cpp
+│   └── main.cpp
+│
+├── test/
+│   └── test_logic/
+│       └── test_main.cpp
+│
+├── diagrams/
+│   ├── architecture.png
+│   ├── task-flow.png
+│   └── state-machine.png
+│
+├── custom_2MB_partition.csv
+├── diagram.json
+├── platformio.ini
+├── README.md
+└── wokwi.toml
+```
 
+### Source Organization
+
+The firmware is divided into two main application classes:
+
+- **`AppSensor`** manages the ESP32 hardware and peripheral operations, including the DHT22, LDR, PIR sensor, rotary encoder, SSD1306 OLED display, and buzzer.
+- **`AppTasks`** manages the FreeRTOS application layer, including tasks, queues, queue sets, event groups, mutexes, timing, and communication between tasks.
+
+The **`main.cpp`** file serves as the application entry point. It creates the `AppSensor` and `AppTasks` objects, initializes the hardware through `AppSensor`, and starts the FreeRTOS application through `AppTasks`.
+
+This separation keeps hardware-specific operations in `AppSensor` while keeping FreeRTOS scheduling and inter-task communication in `AppTasks`.
+
+### File Responsibilities
+
+| File | Responsibility |
+| :--- | :--- |
+| `include/AppSensor.hpp` | Declares the `AppSensor` class, sensor data structures, display modes, alarm states, and hardware-related interfaces. |
+| `src/AppSensor.cpp` | Implements DHT22, LDR, PIR, rotary encoder, SSD1306 OLED, and buzzer operations. |
+| `include/AppTasks.hpp` | Declares the `AppTasks` class and FreeRTOS task-management interfaces. |
+| `src/AppTasks.cpp` | Implements FreeRTOS tasks, queues, queue sets, event groups, mutexes, timing, and task coordination. |
+| `src/main.cpp` | Creates the application objects, initializes the sensors and peripherals, and starts the FreeRTOS tasks. |
+| `test/test_logic/test_main.cpp` | Contains unit-test code for application logic. |
+| `diagrams/` | Stores architecture, task-flow, and state-machine diagrams used in the documentation. |
+| `custom_2MB_partition.csv` | Defines the custom ESP32 flash partition layout. |
+| `diagram.json` | Defines the Wokwi circuit and hardware connections. |
+| `platformio.ini` | Contains PlatformIO environments, build settings, static-analysis configuration, and test configuration. |
+| `wokwi.toml` | Contains the Wokwi simulation configuration. |
+| `README.md` | Contains the main project documentation. |
 
 ## Getting Started
 
