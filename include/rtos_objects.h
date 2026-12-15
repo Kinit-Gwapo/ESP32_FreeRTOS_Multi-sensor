@@ -1,5 +1,5 @@
-#ifndef MYRTOS_LOGIC_H
-#define MYRTOS_LOGIC_H
+#ifndef RTOS_OBJECTS_H
+#define RTOS_OBJECTS_H
 
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -30,10 +30,7 @@ extern QueueSetHandle_t displayQueueSet;
 extern SemaphoreHandle_t serialMutex;
 extern EventGroupHandle_t systemEventGroup;
 
-// --- Init Function Prototypes ---
-void rtos_sync_init(void);
-void rtos_queues_init(void);
-void rtos_tasks_init(void);
+void rtos_objects_init(void);
 
 // --- Task Function Declarations (Definitions in main.cpp) ---
 void SensorTask(void *pvParameters);

@@ -1,4 +1,4 @@
-#include "myRTOS_Logic.h"
+#include "rtos_objects.h"
 #include <esp_log.h>
 
 static const char *RTOS_TAG = "RTOS_SETUP";
@@ -14,10 +14,8 @@ QueueSetHandle_t displayQueueSet = NULL;
 SemaphoreHandle_t serialMutex = NULL;
 EventGroupHandle_t systemEventGroup = NULL;
 
-
-
-// --- Initialization Functions ---
-void rtos_sync_init(void) {
+void rtos_objects_init()
+{
     systemEventGroup = xEventGroupCreate();
     if(systemEventGroup == NULL) {
         ESP_LOGE(RTOS_TAG, "Failed to create system event group!");
@@ -29,9 +27,7 @@ void rtos_sync_init(void) {
     if(serialMutex == NULL) {
         ESP_LOGE(RTOS_TAG, "Failed to create serial mutex!");
     }
-}
 
-void rtos_queues_init(void) {
     if((sensorQueue = xQueueCreate(5, sizeof(SensorData))) == NULL) ESP_LOGE(RTOS_TAG, "Failed to create sensorQueue!");
     if((inputQueue = xQueueCreate(5, sizeof(uint8_t))) == NULL) ESP_LOGE(RTOS_TAG, "Failed to create InputTask Queue!");
     if((alarmQueue = xQueueCreate(5, sizeof(SensorData))) == NULL) ESP_LOGE(RTOS_TAG, "Failed to create alarmQueue!");
@@ -43,9 +39,7 @@ void rtos_queues_init(void) {
     } else {
         ESP_LOGE(RTOS_TAG, "Failed to create displayQueueSet!");
     }
-}
 
-void rtos_tasks_init(void) {
     xTaskCreate(SensorTask, "DHT22 & LDR", 3072, NULL, 2, NULL);
     xTaskCreate(DisplayTask, "SSD1306 OLED Display", 4096, NULL, 1, NULL);
     xTaskCreate(InputTask, "Rotary Encoder", 2048, NULL, 3, NULL);
@@ -53,8 +47,6 @@ void rtos_tasks_init(void) {
     xTaskCreate(MotionTask, "PIR", 2048, NULL, 3, NULL);
     xTaskCreate(StateTask, "Centralized System State", 2048, NULL, 3, NULL);
 }
-
-
 
 // --- Queue Interaction Functions ---
 void rtos_send_sensor_data(esp_err_t dht_status, float temp, float humid, esp_err_t ldr_status, int lightLevel) {

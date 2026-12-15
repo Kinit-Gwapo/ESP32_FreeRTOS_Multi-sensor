@@ -138,14 +138,6 @@ void StateTask(void *pvParameters) {
 extern "C" void app_main() {
     ESP_LOGI(SERIALMONITOR_TAG, "\nBCA152 FreeRTOS Multi-sensor\nSystem Starting...");
 
-    // Hardware LDR Initial Config
     ldrmodule_adc_setup();
-
-    rtos_sync_init();
-    rtos_queues_init();
-    rtos_tasks_init();
-
-    while(true) { // Free to use with FreeRTOS (Just avoid using delay that halts the CPU/Core/s)
-        vTaskDelay(pdMS_TO_TICKS(10000));
-    }
+    rtos_objects_init();
 }
