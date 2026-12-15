@@ -260,14 +260,144 @@ The system state machine operates on a continuous evaluation loop between two pr
 
 ## Static Code Analysis
 
-| Finding                    | File/Line       | Cause                            | Resolution          |
-| :------------------------: | :-------------: | :------------------------------: | :-----------------: |
-| Unnecessary Variable Scope | src\main.cpp:90 | variable Scope (status)          | Moved to while loop |
-| Assigned Value never used  | src\main.cpp:90 | unread Variable (status = false) | Same as above       |
+Static code analysis was performed using PlatformIO's Cppcheck tool after restructuring the program into the `AppSensor` and `AppTasks` classes.
 
-src\main.cpp:90: [low:style] The scope of the variable 'status' can be reduced. [variableScope]
+The project's `platformio.ini` configures both Cppcheck and Clang-Tidy under the `esp32dev` environment.
 
-src\main.cpp:90: [low:style] Variable 'status' is assigned a value that is never used. [unreadVariable]
+The analysis was executed using:
+
+```powershell
+pio check
+```
+
+Cppcheck completed successfully but reported several low-level style findings. The following findings were reviewed and corrected.
+
+### 1. Reduced Variable Scope
+
+Cppcheck reported:
+
+```text
+src\AppSensor.cpp:176: [low:style] The scope of the variable 'temp_text' can be reduced. [variableScope]
+```
+
+#### Cause
+
+The `temp_text` character array was originally declared at the beginning of `ssd1306_screen_update()`:
+
+```cpp
+char temp_text[16];
+
+if (is_system_active)
+{
+    // temp_text is used here
+}
+```
+
+However, `temp_text` is only required when `is_system_active` is true. Declaring it before the condition therefore gave the variable a wider scope than necessary.
+
+#### Resolution
+
+The declaration was moved inside the `if (is_system_active)` block:
+
+```cpp
+if (is_system_active)
+{
+    char temp_text[16];
+
+    // Display processing...
+}
+```
+
+This limits the variable to the section of the function where it is actually used without changing the program's behavior.
+
+---
+
+### 2. Assigned Values Never Used
+
+Cppcheck reported four related findings:
+
+```text
+src\AppTasks.cpp:112: [low:style] Variable 'temperature' is assigned a value that is never used. [unreadVariable]
+src\AppTasks.cpp:113: [low:style] Variable 'humidity' is assigned a value that is never used. [unreadVariable]
+src\AppTasks.cpp:114: [low:style] Variable 'raw_value' is assigned a value that is never used. [unreadVariable]
+src\AppTasks.cpp:115: [low:style] Variable 'percentage' is assigned a value that is never used. [unreadVariable]
+```
+
+#### Cause
+
+The variables were initialized when declared before the task loop:
+
+```cpp
+float temperature = 0.0f;
+float humidity    = 0.0f;
+int raw_value     = 0;
+int percentage    = 0;
+```
+
+They were then immediately assigned new initial values at the beginning of every loop iteration:
+
+```cpp
+while (true)
+{
+    temperature = 0.0f;
+    humidity    = 0.0f;
+    raw_value   = 0;
+    percentage  = 0;
+
+    // Sensor processing...
+}
+```
+
+The initial values assigned during declaration were therefore overwritten before they were read. Cppcheck identified these initial assignments as unnecessary.
+
+#### Resolution
+
+The variables were changed to declarations without initial values:
+
+```cpp
+float temperature;
+float humidity;
+int raw_value;
+int percentage;
+```
+
+Their initialization remains at the beginning of every task iteration:
+
+```cpp
+while (true)
+{
+    temperature = 0.0f;
+    humidity    = 0.0f;
+    raw_value   = 0;
+    percentage  = 0;
+
+    // Sensor processing...
+}
+```
+
+This removes the redundant assignments while preserving the original behavior. All four variables are still initialized before being passed to the sensor functions.
+
+### Resolution Summary
+
+| Finding | Location | Cause | Resolution |
+| :--- | :--- | :--- | :--- |
+| Reduced variable scope | `AppSensor.cpp:176` | `temp_text` was declared outside the only block that uses it | Moved `temp_text` inside the active-system block |
+| Assigned value never used | `AppTasks.cpp:112` | `temperature` was initialized twice before its first use | Removed initialization from its declaration |
+| Assigned value never used | `AppTasks.cpp:113` | `humidity` was initialized twice before its first use | Removed initialization from its declaration |
+| Assigned value never used | `AppTasks.cpp:114` | `raw_value` was initialized twice before its first use | Removed initialization from its declaration |
+| Assigned value never used | `AppTasks.cpp:115` | `percentage` was initialized twice before its first use | Removed initialization from its declaration |
+
+### Verification
+
+After applying the corrections, Cppcheck can be rerun using:
+
+```powershell
+pio check --tool cppcheck
+```
+
+The `variableScope` warning for `temp_text` and the four `unreadVariable` warnings should no longer appear in the analysis output.
+
+These corrections are code-quality improvements only. They do not modify the intended sensor acquisition, display handling, or FreeRTOS task behavior.
 
 ## Functional Verification
 
