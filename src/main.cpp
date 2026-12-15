@@ -6,38 +6,38 @@
 
 #include "dht.hpp"
 #include "ldr.hpp"
-
-extern "C" {
-    #include "myPIR_Setup.h" // Pir pin Setup
-}
+#include "pir.hpp"
 
 const char *SERIALMONITOR_TAG = "MAIN APP"; // ESP_LOG Tagname
 
-void SensorTask(void *pvParameters) {
+void SensorTask(void *pvParameters)
+{
     TickType_t xLastWakeTime = xTaskGetTickCount();
 
-    float temperature = 0.0f, humidity = 0.0f;
-    int raw_value = 0, percentage = 0;
-
-    dht_setup();
+    float temperature = 0.0f;
+    float humidity    = 0.0f;
+    int raw_value     = 0;
+    int percentage    = 0;
 
     while(true) {
         temperature = 0.0f;
-        humidity = 0.0f;
-
-        raw_value = 0;
-        percentage = 0;
+        humidity    = 0.0f;
+        raw_value   = 0;
+        percentage  = 0;
         
         esp_err_t DHT22 = dht22_start(&temperature, &humidity);
-        esp_err_t LDR = ldrmodule_read_percentage(&percentage, &raw_value);
+        esp_err_t LDR   = ldr_read_percentage(&percentage, &raw_value);
 
-        if(LDR == ESP_OK || DHT22 == ESP_OK) {
-            if(xSemaphoreTake(serialMutex, portMAX_DELAY) == pdPASS) {
+        if (LDR == ESP_OK || DHT22 == ESP_OK)
+        {
+            if (xSemaphoreTake(serialMutex, portMAX_DELAY) == pdPASS)
+            {
                 ESP_LOGI(SERIALMONITOR_TAG,
-                    "Temp: %.1f C, Humidity: %.1f%%"
+                    "Temp: %.1f C, Humidity: %.1f%% "
                     "LDR Percentage: %d%% (Raw: %d)",
                     temperature, humidity, percentage, raw_value
                 );
+
                 xSemaphoreGive(serialMutex);
             }
         }
@@ -92,13 +92,10 @@ void AlarmTask(void *pvParameters) {
 }
 
 void MotionTask(void *pvParameters) {
-    bool prevstatus = false;
-    pirPin_Setup(1ULL << GPIO_NUM_16);
+    bool old_status = false;
 
     while(true) {
-        bool status = gpio_get_level(GPIO_NUM_16);
-
-        pir_evaluateMotion(status, &prevstatus);
+        pir_evaluate_motion(&old_status);
 
         vTaskDelay(pdMS_TO_TICKS(100));
     }
@@ -141,9 +138,12 @@ void StateTask(void *pvParameters) {
     }
 }
 
-extern "C" void app_main() {
+extern "C" void app_main()
+{
     ESP_LOGI(SERIALMONITOR_TAG, "\nBCA152 FreeRTOS Multi-sensor\nSystem Starting...");
 
-    ldrmodule_adc_setup();
+    dht_setup();
+    ldr_adc_setup();
+    pir_setup();
     rtos_objects_init();
 }
