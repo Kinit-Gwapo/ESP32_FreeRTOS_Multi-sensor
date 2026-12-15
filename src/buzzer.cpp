@@ -1,25 +1,24 @@
-#include <myBUZZER_Setup.hpp>
+#include "driver/gpio.h"
+#include "driver/ledc.h"
 
-static gpio_config_t BUZZER_Pin;
+#include "buzzer.hpp"
+
 static AlarmState currentTemperatureMode;
-static uint8_t pin_num;
 
-void buzzerPin_Setup(uint64_t pin_mask) {
-    #pragma GCC diagnostic push
-    #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
-    gpio_init(&BUZZER_Pin, pin_mask, GPIO_MODE_OUTPUT, GPIO_PULLUP_DISABLE, GPIO_PULLDOWN_DISABLE, GPIO_INTR_DISABLE);
-    pin_num = __builtin_ffsll(pin_mask) - 1; // Convert bit_mask to GPIO_NUM
-    ledc_timer_config_t timer_config = {
+void buzzer_setup()
+{
+    ledc_timer_config_t tim_cfg =
+    {
         .speed_mode = LEDC_LOW_SPEED_MODE,
         .duty_resolution = LEDC_TIMER_8_BIT,
         .timer_num = LEDC_TIMER_0,
         .freq_hz = 2000,
         .clk_cfg = LEDC_AUTO_CLK
     };
-    ledc_timer_config(&timer_config);
 
-    ledc_channel_config_t channel_config = {
-        .gpio_num = pin_num,
+    ledc_channel_config_t chan_cfg =
+    {
+        .gpio_num = 1ULL << GPIO_NUM_17,
         .speed_mode = LEDC_LOW_SPEED_MODE,
         .channel = LEDC_CHANNEL_0,
         .intr_type = LEDC_INTR_DISABLE,
@@ -28,12 +27,12 @@ void buzzerPin_Setup(uint64_t pin_mask) {
         .hpoint = 0,
     };
 
-    ledc_channel_config(&channel_config);
-
-    #pragma GCC diagnostic pop
+    ESP_ERROR_CHECK(ledc_timer_config(&tim_cfg));
+    ESP_ERROR_CHECK(ledc_channel_config(&chan_cfg));
 }
 
-AlarmState evaluateTemperature(float temperature) {
+AlarmState evaluateTemperature(float temperature)
+{
     if(temperature <= 18.0f) {
         return currentTemperatureMode = AlarmState::LOW_TEMPERATURE;
     } else if(temperature >= 30.0f) {
@@ -42,7 +41,8 @@ AlarmState evaluateTemperature(float temperature) {
     return currentTemperatureMode = AlarmState::NORMAL;
 }
 
-void buzzer_Update(AlarmState currentResult) {
+void buzzer_Update(AlarmState currentResult)
+{
     switch(currentResult) {
         case AlarmState::NORMAL:
             ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, 0);

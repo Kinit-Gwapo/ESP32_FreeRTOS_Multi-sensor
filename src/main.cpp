@@ -1,9 +1,9 @@
 #include "myROTARYENCODER_Setup.hpp" // Poll Rotary input
-#include "myBUZZER_Setup.hpp" // Buzzer Temperature Configuration
 #include "myESP_SSD1306_I2C_Setup.h" // OLED Display I2C Automated Driver Setup
 #include <string> // For String Printing
 #include "mySYSTEMSTATE_Logic.h"
 
+#include "buzzer.hpp"
 #include "dht.hpp"
 #include "ldr.hpp"
 #include "pir.hpp"
@@ -19,7 +19,8 @@ void SensorTask(void *pvParameters)
     int raw_value     = 0;
     int percentage    = 0;
 
-    while(true) {
+    while (true)
+    {
         temperature = 0.0f;
         humidity    = 0.0f;
         raw_value   = 0;
@@ -48,12 +49,14 @@ void SensorTask(void *pvParameters)
     }
 }
 
-void DisplayTask(void *pvParameters) {
+void DisplayTask(void *pvParameters)
+{
     SensorData receivedDataforDisplayTask = {0.0f, 0.0f, 0, false};
     uint8_t currentMode = 0;
     myI2C_Config();
 
-    while(true) {
+    while (true)
+    {
         QueueSetMemberHandle_t activeMember = xQueueSelectFromSet(displayQueueSet, portMAX_DELAY);
 
         if(activeMember == sensorQueue) xQueueReceive(sensorQueue, &receivedDataforDisplayTask, 0);
@@ -71,7 +74,8 @@ void InputTask(void *pvParameters) {
     rotaryEncoder_GPIO_Setup();
     uint8_t prevcurrentEncodeMode = 0;
 
-    while(true) {
+    while (true)
+    {
         uint8_t currentEncodeMode = (uint8_t)checkRotaryEncoder();
         rotaryEncoder_SendData(&currentEncodeMode, &prevcurrentEncodeMode);
 
@@ -81,10 +85,11 @@ void InputTask(void *pvParameters) {
 
 void AlarmTask(void *pvParameters) {
     SensorData receivedDataforAlarmTask = {0.0f, 0.0f, 0, false};
-    buzzerPin_Setup(1ULL << GPIO_NUM_17);
 
-    while(true) {
-        if(xQueueReceive(alarmQueue, &receivedDataforAlarmTask, portMAX_DELAY) == pdPASS) {
+    while (true)
+    {
+        if (xQueueReceive(alarmQueue, &receivedDataforAlarmTask, portMAX_DELAY) == pdPASS)
+        {
             AlarmState currentResult = evaluateTemperature(receivedDataforAlarmTask.dht22_temp);
             buzzer_Update(currentResult);
         }
@@ -101,7 +106,8 @@ void MotionTask(void *pvParameters) {
     }
 }
 
-void StateTask(void *pvParameters) {
+void StateTask(void *pvParameters)
+{
     TickType_t xLastWaketime = xTaskGetTickCount();
     const uint32_t TIMEOUT_MS = 15000;
 
@@ -142,6 +148,7 @@ extern "C" void app_main()
 {
     ESP_LOGI(SERIALMONITOR_TAG, "\nBCA152 FreeRTOS Multi-sensor\nSystem Starting...");
 
+    buzzer_setup();
     dht_setup();
     ldr_adc_setup();
     pir_setup();
