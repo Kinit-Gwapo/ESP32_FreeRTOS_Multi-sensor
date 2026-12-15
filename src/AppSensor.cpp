@@ -173,10 +173,10 @@ namespace app
 
     void AppSensor::ssd1306_screen_update(SensorData *data, uint8_t current_mode, bool is_system_active)
     {
-        char temp_text[16];
-
         if (is_system_active)
         {
+            char temp_text[16];
+
             ssd1306_clear(static_cast<ssd1306_handle_t>(ssd1306_display_handle));
             ssd1306_draw_text(
                 static_cast<ssd1306_handle_t>(ssd1306_display_handle),
