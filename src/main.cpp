@@ -3,9 +3,11 @@
 #include "myESP_SSD1306_I2C_Setup.h" // OLED Display I2C Automated Driver Setup
 #include <string> // For String Printing
 #include "mySYSTEMSTATE_Logic.h"
+
+#include "dht.hpp"
+#include "ldr.hpp"
+
 extern "C" {
-    #include "myDHT22_Setup.h" // Process DHT22 Data
-    #include "ldr.h" // Process LDR Data
     #include "myPIR_Setup.h" // Pir pin Setup
 }
 
@@ -13,29 +15,33 @@ const char *SERIALMONITOR_TAG = "MAIN APP"; // ESP_LOG Tagname
 
 void SensorTask(void *pvParameters) {
     TickType_t xLastWakeTime = xTaskGetTickCount();
-    dhtPin_Setup(1ULL << GPIO_NUM_23);
+
+    float temperature = 0.0f, humidity = 0.0f;
+    int raw_value = 0, percentage = 0;
+
+    dht_setup();
 
     while(true) {
-        float temperature = 0.0f; float humidity = 0.0f;
-        esp_err_t DHT22 = dht22_start(&temperature, &humidity);
-        if(DHT22 == ESP_OK) {
-            if(xSemaphoreTake(serialMutex, portMAX_DELAY) == pdPASS) {
-                ESP_LOGI(SERIALMONITOR_TAG, "Temp: %.1f C, Humidity: %.1f%%", temperature, humidity);
-                xSemaphoreGive(serialMutex);
-            }     
-        }
+        temperature = 0.0f;
+        humidity = 0.0f;
 
-        int raw_value = 0; int percentage = 0;
+        raw_value = 0;
+        percentage = 0;
+        
+        esp_err_t DHT22 = dht22_start(&temperature, &humidity);
         esp_err_t LDR = ldrmodule_read_percentage(&percentage, &raw_value);
-        if(LDR == ESP_OK) {
-            // Range
+
+        if(LDR == ESP_OK || DHT22 == ESP_OK) {
             if(xSemaphoreTake(serialMutex, portMAX_DELAY) == pdPASS) {
-                ESP_LOGI(SERIALMONITOR_TAG, "LDR Percentage: %d%% (Raw: %d)", percentage, raw_value);
+                ESP_LOGI(SERIALMONITOR_TAG,
+                    "Temp: %.1f C, Humidity: %.1f%%"
+                    "LDR Percentage: %d%% (Raw: %d)",
+                    temperature, humidity, percentage, raw_value
+                );
                 xSemaphoreGive(serialMutex);
             }
         }
-
-        // Send everything through the single RTOS interface
+        
         rtos_send_sensor_data(DHT22, temperature, humidity, LDR, percentage);
 
         vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(2000));

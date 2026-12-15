@@ -1,10 +1,10 @@
 #include <esp_adc/adc_oneshot.h>
 
-#include "ldr.h"
+#include "ldr.hpp"
 
 adc_oneshot_unit_handle_t ldr_handle = NULL;
 
-esp_err_t ldrmodule_adc_setup() {
+esp_err_t ldrmodule_adc_setup(void) {
     adc_oneshot_unit_init_cfg_t init_cfg = {
         .unit_id = ADC_UNIT_2,
         .clk_src = ADC_RTC_CLK_SRC_DEFAULT,

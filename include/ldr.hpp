@@ -19,7 +19,7 @@
 
 
 // Function Declarations
-esp_err_t ldrmodule_adc_setup();
+esp_err_t ldrmodule_adc_setup(void);
 
 // Encapsulated read function (Moved from main.cpp SensorTask)
 esp_err_t ldrmodule_read_percentage(int *percentage, int *raw_value_out);

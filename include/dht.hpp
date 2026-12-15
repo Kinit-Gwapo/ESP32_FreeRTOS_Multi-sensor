@@ -1,17 +1,9 @@
-#ifndef MYDHT22_SETUP_H
-#define MYDHT22_SETUP_H
+#ifndef DHT_H
+#define DHT_H
 
-// Libraries
-#include <GPIO_Setup.h>
+#define DHT_PIN GPIO_NUM_23
 
-#include <driver/gpio.h>
-
-#include <freertos/FreeRTOS.h>
-#include <freertos/task.h>
-
-#include <esp_rom_sys.h>
-
-#include <esp_log.h>
+#include <esp_err.h>
 
 /*
     Connect a Capacitor between VDD and Gnd for Actual Hardware to minimize noise. (100 nF non-polarized Capacitor)
@@ -50,7 +42,7 @@
 */
 
 // Function Declarations
-void dhtPin_Setup(uint64_t pin_mask); // Pass (1ULL << GPIO_NUM_4) instead of GPIO_NUM_4
+void dht_setup();
 esp_err_t dht22_start(float *temp, float *humid); // returns float value of temperature and humidity
 
 #endif

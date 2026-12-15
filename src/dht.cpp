@@ -1,7 +1,12 @@
-#include <myDHT22_Setup.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 
-static gpio_config_t DHT22_Pin;
-static uint8_t pin_num;
+#include <esp_rom_sys.h>
+
+#include "driver/gpio.h"
+
+#include "dht.hpp"
+
 static uint8_t timeout;
 
 // IRAM_ATTR puts function in Internal RAM (Instruction RAM) to avoid cache misses, aiding the critical section
@@ -12,7 +17,7 @@ static esp_err_t IRAM_ATTR receive_DHT22_Signal(float *temp, float *humid) {
     portENTER_CRITICAL(&mux); // Disables core local interrupts
     for(int i = 0; i < 40; i++) { // Iterate 40 times for 40-bits of data
         timeout = 0;
-        while(gpio_get_level(pin_num) == 0) {
+        while(gpio_get_level(DHT_PIN) == 0) {
             esp_rom_delay_us(1);
             if(++timeout > 50) {
                 portEXIT_CRITICAL(&mux); // Enables local interrupts
@@ -21,7 +26,7 @@ static esp_err_t IRAM_ATTR receive_DHT22_Signal(float *temp, float *humid) {
         }
 
         uint8_t high_duration = 0;
-        while(gpio_get_level(pin_num) != 0) {
+        while(gpio_get_level(DHT_PIN) != 0) {
             esp_rom_delay_us(1);
             if(++high_duration > 70) {
                 portEXIT_CRITICAL(&mux); // Enables local interrupts
@@ -58,51 +63,49 @@ static esp_err_t IRAM_ATTR receive_DHT22_Signal(float *temp, float *humid) {
     return ESP_OK;
 }
 
-static esp_err_t await_DHT22_response(float *temp, float *humid) {
-    // Timeout if DHT22 doesn't response after 80µs
+esp_err_t dht22_start(float *temp, float *humid) {
+    gpio_set_level(DHT_PIN, 1);
+    gpio_set_level(DHT_PIN, 0);
+    vTaskDelay(pdMS_TO_TICKS(18));
+    gpio_set_level(DHT_PIN, 1);
+    esp_rom_delay_us(40);
+
     timeout = 0;
-    while(gpio_get_level(pin_num) == 0) {
+    while(gpio_get_level(DHT_PIN) != 0) {
+        esp_rom_delay_us(1);
+        if(++timeout > 50) {
+            return ESP_ERR_TIMEOUT;
+        }
+    }
+
+    timeout = 0;
+    while(gpio_get_level(DHT_PIN) == 0) {
         esp_rom_delay_us(1);
         if(++timeout > 80) {
             return ESP_ERR_TIMEOUT;
         }
     }
 
-    // Timeout if DHT22 doesn't response after 80µs
     timeout = 0;
-    while(gpio_get_level(pin_num) != 0) {
+    while(gpio_get_level(DHT_PIN) != 0) {
         esp_rom_delay_us(1);
         if(++timeout > 80) {
             return ESP_ERR_TIMEOUT;
         }
     }
 
-    // Third Phase (Receive DHT22 Signal)
     return receive_DHT22_Signal(temp, humid);
 }
 
-esp_err_t dht22_start(float *temp, float *humid) {
-    // First Phase (Send start signal for DHT22)
-    gpio_set_level(pin_num, 1);
-    gpio_set_level(pin_num, 0);
-    vTaskDelay(pdMS_TO_TICKS(18)); // 18ms Delay
-    gpio_set_level(pin_num, 1);
-    esp_rom_delay_us(40); // 40µs wait for DHT22 to response a start signal
+void dht_setup() {
+    gpio_config_t cfg =
+    {
+        .pin_bit_mask = 1ULL << DHT_PIN,
+        .mode = GPIO_MODE_INPUT_OUTPUT_OD,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE
+    };
 
-    // Delay between DHT22 Reading signal, and pulling from HIGH to LOW takes time, which the Timeout is keeping it safe.
-    timeout = 0;
-    while(gpio_get_level(pin_num) != 0) {
-        esp_rom_delay_us(1);
-        if(++timeout > 50) { // !IMPORTANT!
-            return ESP_ERR_TIMEOUT;
-        }
-    }
-
-    // Second Phase (DHT22 Response)
-    return await_DHT22_response(temp, humid);
-}
-
-void dhtPin_Setup(uint64_t pin_mask) {
-    gpio_init(&DHT22_Pin, pin_mask, GPIO_MODE_INPUT_OUTPUT_OD, GPIO_PULLUP_DISABLE, GPIO_PULLDOWN_DISABLE, GPIO_INTR_DISABLE);
-    pin_num = __builtin_ffsll(pin_mask) - 1; // Convert bit_mask to GPIO_NUM
+    ESP_ERROR_CHECK(gpio_config(&cfg));
 }
