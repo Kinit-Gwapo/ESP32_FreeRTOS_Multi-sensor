@@ -168,7 +168,7 @@ namespace app
     {
         AppTasks *self = static_cast<AppTasks *>(pvParameters);
         TickType_t xLastWakeTime = xTaskGetTickCount();
-        self->sensor->encoder_setup();
+
         uint8_t prev_current_encode_mode = 0;
 
         while (true)
