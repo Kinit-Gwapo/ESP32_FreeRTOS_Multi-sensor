@@ -1,8 +1,5 @@
-#ifndef MYLDRMODULE_SETUP_H
-#define MYLDRMODULE_SETUP_H
-
-// Libraries
-#include <esp_adc/adc_oneshot.h>
+#ifndef LDR_H
+#define LDR_H
 
 /*
     This Wokwi LDR Module uses a fixed 10kΩ resistor.
@@ -22,8 +19,7 @@
 
 
 // Function Declarations
-esp_err_t ldrmodule_ADC_oneshot_Setup(adc_unit_t adc_unit, adc_ulp_mode_t ulp_mode);
-esp_err_t ldrmodule_ADC_oneshot_Channel(adc_channel_t channel);
+esp_err_t ldrmodule_adc_setup();
 
 // Encapsulated read function (Moved from main.cpp SensorTask)
 esp_err_t ldrmodule_read_percentage(int *percentage, int *raw_value_out);

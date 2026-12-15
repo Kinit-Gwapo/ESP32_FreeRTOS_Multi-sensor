@@ -1,31 +1,30 @@
-#include <myLDRModule_Setup.h>
+#include <esp_adc/adc_oneshot.h>
 
-adc_oneshot_unit_handle_t ldrHandle = NULL;
+#include "ldr.h"
 
-esp_err_t ldrmodule_ADC_oneshot_Setup(adc_unit_t adc_unit, adc_ulp_mode_t ulp_mode) {
-    adc_oneshot_unit_init_cfg_t oneshotADC_Driver = {
-        .unit_id = adc_unit,
+adc_oneshot_unit_handle_t ldr_handle = NULL;
+
+esp_err_t ldrmodule_adc_setup() {
+    adc_oneshot_unit_init_cfg_t init_cfg = {
+        .unit_id = ADC_UNIT_2,
         .clk_src = ADC_RTC_CLK_SRC_DEFAULT,
-        .ulp_mode = ulp_mode
+        .ulp_mode = ADC_ULP_MODE_DISABLE
     };
 
-    ESP_ERROR_CHECK(adc_oneshot_new_unit(&oneshotADC_Driver, &ldrHandle));
-    return ESP_OK;
-}
-
-esp_err_t ldrmodule_ADC_oneshot_Channel(adc_channel_t channel) {
-    adc_oneshot_chan_cfg_t oneshotADC_Channel = {
+    adc_oneshot_chan_cfg_t chan_cfg = {
         .atten = ADC_ATTEN_DB_12,
         .bitwidth = ADC_BITWIDTH_12
     };
 
-    ESP_ERROR_CHECK(adc_oneshot_config_channel(ldrHandle, channel, &oneshotADC_Channel));
+    ESP_ERROR_CHECK(adc_oneshot_new_unit(&init_cfg, &ldr_handle));
+    ESP_ERROR_CHECK(adc_oneshot_config_channel(ldr_handle, ADC_CHANNEL_0, &chan_cfg));
+
     return ESP_OK;
 }
 
 esp_err_t ldrmodule_read_percentage(int *percentage, int *raw_value_out) {
     int raw_value = 0;
-    esp_err_t err = adc_oneshot_read(ldrHandle, ADC_CHANNEL_0, &raw_value);
+    esp_err_t err = adc_oneshot_read(ldr_handle, ADC_CHANNEL_0, &raw_value);
     
     if(err == ESP_OK) {
         // Range

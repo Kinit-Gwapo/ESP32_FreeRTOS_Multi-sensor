@@ -5,7 +5,7 @@
 #include "mySYSTEMSTATE_Logic.h"
 extern "C" {
     #include "myDHT22_Setup.h" // Process DHT22 Data
-    #include "myLDRModule_Setup.h" // Process LDR Data
+    #include "ldr.h" // Process LDR Data
     #include "myPIR_Setup.h" // Pir pin Setup
 }
 
@@ -139,8 +139,7 @@ extern "C" void app_main() {
     ESP_LOGI(SERIALMONITOR_TAG, "\nBCA152 FreeRTOS Multi-sensor\nSystem Starting...");
 
     // Hardware LDR Initial Config
-    ldrmodule_ADC_oneshot_Setup(ADC_UNIT_2, ADC_ULP_MODE_DISABLE);
-    ldrmodule_ADC_oneshot_Channel(ADC_CHANNEL_0);
+    ldrmodule_adc_setup();
 
     rtos_sync_init();
     rtos_queues_init();
