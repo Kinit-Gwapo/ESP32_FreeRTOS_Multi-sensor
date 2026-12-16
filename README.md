@@ -9,13 +9,13 @@ This ESP32 project is a smart monitoring and alert system designed to track moti
 
 ## Features
 
-- Real-Time Climate & Environmental Telemetry: Continuously logs ambient temperatures and humidity via the DHT22 Sensor, while tracking room lighting levels using an LDR Light Module.
+- Real-Time Climate & Environmental Telemetry: Continuously collects ambient temperature and humidity through the DHT22 sensor while monitoring relative room lighting levels using an LDR light module.
 
-- Motion Tracking & Smart Power Management: Utilizes a PIR Motion Sensor to detect movement in the surrounding area, maintaining the system in an Active state during occupancy and automatically triggering an Inactive state after 15 seconds of no detected motion.
+- Motion Tracking & Automatic State Management: Utilizes a PIR motion sensor to detect movement in the surrounding area. The system remains in the Active state during detected motion and transitions to the Inactive state when the inactivity duration exceeds 15 seconds.
 
-- Interactive Multi-Screen OLED Display: Uses an SSD1306 OLED Display paired with a Rotary Encoder to let users manually cycle through dedicated telemetry views(temperature, humidity, light level, and motion status). The display automatically turns clears the screen in the Inactive state to conserve energy and prevent display burn-in, instantly waking up when motion is re-detected.
+- Interactive Multi-Screen OLED Display: Uses an SSD1306 OLED display paired with a rotary encoder to let users manually cycle through four telemetry views: temperature, humidity, light level, and motion status. The display is cleared during the Inactive state and resumes displaying telemetry when the system returns to the Active state and receives a display update.
 
-- Automated Temperature Safety Alarm: Employs a Piezo Buzzer to trigger immediate audible alerts whenever measured temperatures drift outside safe operational bounds (<= 18°C or >= 30°C).
+- **Automated Temperature Alarm:** Employs a passive piezo buzzer to provide audible alerts whenever the measured temperature reaches the configured low-temperature threshold (<= 18°C) or high-temperature threshold (>= 30°C).
 
 ## Learning Objectives
 
@@ -55,21 +55,21 @@ This ESP32 project is a smart monitoring and alert system designed to track moti
 
 ### Core Controller
 
-- ESP32 Microcontroller Unit (MCU): 32-bit dual-core microcontroller operating at 240 MHz with integrated Wi-Fi and Bluetooth stacks, handling main application control loop timing, GPIO reading/interrupts, and I2C/SPI bus communications.
-
+- ESP32 Microcontroller Unit (MCU): A 32-bit dual-core microcontroller with integrated Wi-Fi and Bluetooth capabilities. It handles FreeRTOS task execution, GPIO operations, interrupts, ADC readings, PWM generation, and I2C communication. The current firmware operates at a CPU frequency of 160 MHz.
+- 
 ### Sensors & Input Modules
 
 - Wokwi PIR Motion Sensor: Passive infrared sensor simulated in Wokwi with a 5-second active high-signal output delay (High pulse) upon detecting motion in its field of view, used to drive system transitions between Active and Inactive states.
 
 - DHT22 (AM2302) Temperature & Humidity Sensor: Digital climate sensor utilizing a single-bus interface to collect environmental telemetry (Temperature range: -40°C to 80°C, Humidity range: 0-100%).
 
-- LDR (Photoresistor) Sensor Module: Wokwi photoresistor element with an integrated built-in series 10kΩ resistor forming a voltage divider, capable of sensing light intensity across a wide dynamic range (0.1-100,000 lux).
+- LDR (Photoresistor) Sensor Module: A Wokwi photoresistor module with an integrated voltage divider. The ESP32 reads its analog output through the ADC and converts the raw reading into a relative light percentage ranging from 0% to 100%. The displayed percentage does not represent an absolute measurement in lux.
 
 - KY-040 Rotary Encoder Module: Incremental quadrature rotary encoder with an integrated tactile push button, providing digital rotation pulses for screen navigation and UI selection.
 
 ### Actuators & Output Devices
 
-- SSD1306 OLED Display (128x64, I2C): 0.96-inch monochrome screen operating over the I2C protocol, responsible for displaying active sensor telemetry views and powering off/clearing during the 15-second inactivity timeout.
+- SSD1306 OLED Display (128x64, I2C): A 0.96-inch monochrome display operating through the I2C protocol. It displays sensor telemetry according to the selected display mode. During the Inactive state, the display contents are cleared without powering down the OLED controller.
 
 - Passive Piezoelectric Buzzer: Audio transducer driven via PWM output signals, current-limited by a series 220Ω resistor to trigger immediate audible alerts for high/low temperature safety thresholds.
 
@@ -94,149 +94,255 @@ This ESP32 project is a smart monitoring and alert system designed to track moti
 
 ## Task Design
 
-| Task Name   | Responsibility/Role                                               | Execution Type    | Execution Period          | FreeRTOS Priority |
-| :---------- | :---------------------------------------------------------------- | :---------------- | :------------------------ | :---------------- |
-| InputTask   | Polls rotary encoder switch/dial inputs for UI navigation         | Periodic Polling  | 10ms                      | 3 (High)          |
-| MotionTask  | Samples PIR sensor for physical motion activity                   | Periodic Polling  | 100ms                     | 3 (High)          |
-| StateTask   | Manages Active/Inactive system state & 15s inactivity timer       | Event-Driven      | 100ms                     | 3 (High)          |
-| SensorTask  | Samples DHT22 and LDR photoresistor telemetry                     | Periodic Sampling | 2000ms                    | 2 (Medium)        |
-| AlarmTask   | Evaluates temperature thresholds and triggers Piezo buzzer alerts | Event-Driven      | Data Arrival              | 2 (Medium)        |
-| DisplayTask | Renders telemetry screens and handles screen-off timeout          | Event-Driven      | Data Arrival/State Change | 1 (Low)           |
+| Task Name | Responsibility/Role | Execution Type | Execution Period | FreeRTOS Priority |
+| :--- | :--- | :--- | :--- | :--- |
+| InputTask | Processes rotary encoder events for UI navigation | Interrupt-Assisted Periodic Polling | 10ms | 3 (High) |
+| MotionTask | Samples the PIR sensor for motion detection | Periodic Polling | 100ms | 3 (High) |
+| StateTask | Manages the Active/Inactive system state and inactivity timeout | Periodic Evaluation | 100ms | 3 (High) |
+| SensorTask | Samples DHT22 and LDR sensor readings | Periodic Sampling | 2000ms | 2 (Medium) |
+| AlarmTask | Evaluates temperature thresholds and controls the piezo buzzer | Event-Driven | Sensor Data Arrival | 2 (Medium) |
+| DisplayTask | Renders sensor telemetry and clears the display when inactive | Event-Driven | Sensor Data or Encoder Event Arrival | 1 (Low) |
 
 ### Priority Configuration Rationale
 
-In this project, there are 6 dedicated FreeRTOS tasks, each assigned a specific priority based on its execution model and real-time constraints:
+The project uses six dedicated FreeRTOS tasks. Each task is assigned a priority based on its responsibility, execution pattern, and timing requirements.
 
-- High Priority (Priority 3 - InputTask, MotionTask, StateTask): Tasks handling real-time inputs and core state management run at the highest priority. InputTask (10ms) and MotionTask (100ms) operate in polling mode to prevent missing fast hardware triggers (rotary encoder quadrature pulses or PIR output signals). StateTask (100ms) shares Priority 3 to immediately evaluate movement signals and process the 15-second inactivity timeout without preemption delay.
+- High Priority (Priority 3 - InputTask, MotionTask, StateTask): These tasks handle user input, motion detection, and system-state management. InputTask processes rotary encoder events every 10ms, while MotionTask and StateTask operate at 100ms intervals. Their higher priority allows these operations to receive execution preference over environmental sensor acquisition and display rendering.
 
-- Medium Priority (Priority 2 - SensorTask, AlarmTask): SensorTask acts as a Producer, fetching climate and light telemetry from the DHT22 and LDR photoresistor every 2 seconds. AlarmTask acts as a Consumer, waiting for queue items produced by SensorTask to evaluate safety limits (<= 18°C or >= 30°C). Although both tasks share Priority 2, they do not conflict because AlarmTask remains in a blocked state until new queue data arrives.
+- Medium Priority (Priority 2 - SensorTask, AlarmTask): SensorTask acts as a producer by collecting environmental telemetry every 2 seconds. AlarmTask acts as a consumer by waiting for incoming sensor data through alarmQueue. Both tasks share the same priority because their responsibilities are closely related.
 
-- Low Priority (Priority 1 - DisplayTask): DisplayTask acts as a visual Consumer. It remains blocked waiting for incoming telemetry or screen update notifications. Rendering graphics to the SSD1306 OLED over I2C is computationally non-critical, so running at Priority 1 ensures display updates never delay time-critical sensor sampling or user inputs.
+- Low Priority (Priority 1 - DisplayTask): DisplayTask acts as a visual consumer. It remains blocked while waiting for sensor data or encoder events through the display queue set. Its lower priority reduces competition with tasks responsible for input processing, sensor acquisition, and system-state management.
 
-### Preemption Risk Avoidance
+### Preemption and Task Scheduling
 
-If task priorities were improperly configured (for instance, if InputTask and MotionTask had unequal priorities), a higher-priority task becoming ready would preempt the lower-priority polling task mid-execution. This would stall the lower-priority task, causing dropped inputs or timing drift during signal evaluation.
+FreeRTOS uses priority-based scheduling, allowing higher-priority ready tasks to receive execution preference over lower-priority tasks.
+
+Tasks with the same priority may share processor execution time according to the scheduler configuration.
+
+The system uses periodic delays, blocking queues, queue sets, event groups, and mutexes to coordinate task execution and avoid unnecessary continuous polling.
+
+The rotary encoder additionally uses a GPIO interrupt to capture rising-edge events. InputTask processes the recorded encoder direction during its periodic execution.
+
+This scheduling design improves responsiveness while allowing multiple application responsibilities to operate concurrently. However, task priorities alone do not guarantee that every input event will be captured or that every execution deadline will be met.
 
 ### Isolated Task Profiles
 
 #### 1. InputTask
 
-    - Purpose: Detects user interactions via the KY-040 Rotary Encoder for screen navigation.
-    - Execution Pattern: Continuous polling mode via vTaskDelayUntil() every 10ms.
-    - Internal Logic:
-        1. Wakes up every 10ms.
-        2. Reads digital logic levels of encoder CLK and DT pins through interrupt signal.
-        3. Decodes quadrature signals to detect clockwise or counter-clockwise rotation.
-        4. Updates internal UI navigation index.
+- Purpose: Processes user interactions through the KY-040 rotary encoder for screen navigation.
+- Execution Pattern: Interrupt-assisted periodic polling using `vTaskDelayUntil()` every 10ms.
+- Internal Logic:
+  1. A rising-edge interrupt on the encoder CLK pin captures a rotation event.
+  2. The interrupt service routine reads the DT pin to determine the rotation direction.
+  3. The interrupt service routine stores the direction and sets an encoder-event flag.
+  4. InputTask periodically calls `AppSensor::encoder_state()` to process the recorded event.
+  5. The current display mode is updated according to the rotation direction.
+  6. If the display mode changes, the new mode is sent to inputQueue.
 
 #### 2. MotionTask
 
-    - Purpose: Performs low-level hardware sampling of the PIR motion sensor signal pin
-    - Execution Pattern: Continuous polling mod every 100ms.
-    - Internal Logic:
-        1. Wakes up every 100ms.
-        2. Reads digital input state from the PIR sensor pin.
-        3. Flags physical movement detection (HIGH state).
+- Purpose: Samples the PIR motion sensor and updates the system's motion status.
+- Execution Pattern: Periodic polling using `vTaskDelay()` with a 100ms delay.
+- Internal Logic:
+  1. Reads the digital output of the PIR sensor.
+  2. Sets the EVENT_MOTION bit when motion is detected.
+  3. Clears the EVENT_MOTION bit when motion is no longer detected.
+  4. Prints a motion-detection message when the PIR output changes from LOW to HIGH.
+  5. Delays for 100ms before repeating the process.
 
 #### 3. StateTask
 
-    - Purpose: Serves as the central system state machine, tracking active usage and inactivity timeouts.
-    - Execution Pattern: Periodic logic evaluation tick every 100ms.
-    - Internal Logic:
-        1. Evaluates PIR motion status flags.
-        2. If motion is active: Resets internal inactivity counter to 0s and maintains Active state.
-        3. If motion is idle: Increments internal inactivity counter by 100ms.
-        4. If inactivity counter reaches 15 seconds: Transitions system state to Inactive.
+- Purpose: Manages the centralized Active/Inactive system state and inactivity timeout.
+- Execution Pattern: Periodic evaluation using `vTaskDelay()` with a 100ms delay.
+- Internal Logic:
+  1. Reads EVENT_ACTIVE and EVENT_MOTION from systemEventGroup.
+  2. Resets the inactivity time reference whenever motion is detected.
+  3. Calculates the elapsed inactivity duration using the FreeRTOS tick count.
+  4. Calls `AppTasks::evaluate_system_state()` to determine the next system state.
+  5. Transitions from Active to Inactive when the elapsed inactivity duration exceeds 15000ms.
+  6. Transitions from Inactive to Active when motion is detected.
+  7. Updates EVENT_ACTIVE and logs any system-state transition.
+  8. Delays for 100ms before repeating the evaluation.
 
 #### 4. SensorTask
 
-    - Purpose: Handles environmental telemetry acquisition from physical sensors.
-    - Execution Pattern: Periodic sampling every 2000ms (2s).
-    - Internal Logic:
-        1. Wakes up every 2000ms.
-        2. Queries DHT22 digital 1-Wire interface for temperature (°C) and humidity (%).
-        3. Reads ADC analog voltage from LDR for light intensity (lux).
-        4. Packs values into an internal telemetry memory struct.
+- Purpose: Collects environmental telemetry from the DHT22 and LDR sensors.
+- Execution Pattern: Periodic sampling using `vTaskDelayUntil()` every 2000ms.
+- Internal Logic:
+  1. Initializes local sensor-reading variables for the current sampling cycle.
+  2. Reads temperature (°C) and relative humidity (%) through the DHT22 sensor.
+  3. Reads the raw ADC value from the LDR sensor.
+  4. Converts the LDR reading into a relative light percentage ranging from 0% to 100%.
+  5. Prints available sensor readings to the serial monitor.
+  6. Calls `AppTasks::sensor_data_queue()` to package the sensor readings and current motion status.
+  7. Dispatches the same SensorData payload to sensorQueue and alarmQueue.
+  8. Waits until the next scheduled sampling cycle.
 
 #### 5. AlarmTask
 
-    - Purpose: Evaluates safety thresholds and operates the physical Piezo Buzzer hardware alert.
-    - Execution Pattern: Event-driven/Blocked state.
-    - Internal Logic:
-        1. Remains blocked until new telemetry arrives.
-        2. Evaluates temperature readings against bounds (<= 18°C or >= 30°C).
-        3. Drives PWM frequency to trigger Piezo buzzer when bounds are breached; silences PWM when within normal bounds.
-        4. Returns to blocked state.
+- Purpose: Evaluates temperature readings and controls the passive piezo buzzer.
+- Execution Pattern: Event-driven, using a blocking queue receive.
+- Internal Logic:
+  1. Remains blocked until sensor data arrives through alarmQueue.
+  2. Calls `AppSensor::evaluate_temperature()` to classify the temperature reading.
+  3. Calls `AppSensor::buzzer_update()` using the resulting alarm state.
+  4. Enables the buzzer when the temperature is at or below 18°C or at or above 30°C.
+  5. Disables the buzzer when the temperature is within the normal range.
+  6. Returns to the blocked state while waiting for the next sensor reading.
 
 #### 6. DisplayTask
 
-    - Purpose: Drives screen layout rendering on the SSD1306 OLED and manages screen sleep.
-    - Execution Pattern: Event-driven/Blocked state.
-    - Internal Logic:
-        1. Remains blocked until UI navigation updates or system state changes occur.
-        2. If system state is Inactive: Clears display buffer and powers down OLED screen controller via I2C.
-        3. If system state is Active: Powers on OLED screen and renders active UI layout matching the current menu view.
-        4. Returns to blocked state.
+- Purpose: Displays environmental telemetry and manages the display contents according to the system state.
+- Execution Pattern: Event-driven, using a blocking FreeRTOS queue set.
+- Internal Logic:
+  1. Remains blocked through `xQueueSelectFromSet()` until sensorQueue or inputQueue receives data.
+  2. Updates the locally stored SensorData when sensorQueue receives new telemetry.
+  3. Updates the current display mode when inputQueue receives a new encoder event.
+  4. Reads EVENT_ACTIVE from systemEventGroup.
+  5. Calls `AppSensor::ssd1306_screen_update()` using the stored telemetry, current display mode, and system state.
+  6. If the system is Active, renders the selected telemetry view.
+  7. If the system is Inactive, clears the OLED display contents.
+  8. Returns to the blocked state.
+
+The OLED controller remains initialized during the Inactive state. A system-state change does not directly unblock DisplayTask; the display is updated when the next sensor data or encoder event arrives.
 
 ## Inter-Task Communication
 
-| Communication Channel | Source (Producer) | Destination (Consumer) | FreeRTOS Object                  | Payload/Signal Structure                       |
-| :-------------------- | :---------------- | :--------------------- | :------------------------------- | :--------------------------------------------- |
-| Motion Signaling      | MotionTask        | StateTask, SensorTask  | Event Group (systemEventGroup)   | Bitmask (EVENT_MOTION)                         |
-| System Power State    | StateTask         | DisplayTask            | Event Group (systemEventGroup)   | Bitmask (EVENT_ACTIVE)                         |
-| UI Event Stream       | InputTask         | DisplayTask            | Queue (inputQueue)               | uint8_t (DisplayMode Enum Index)               |
-| Telemetry Dispatch    | SensorTask        | DisplayTask, AlarmTask | Queues (sensorQueue, alarmQueue) | Struct (SensorData: {float, float, int, bool}) |
-| Thread-safe Logging   | All Tasks         | UART Serial Monitor    | Mutex (serialMutex)              | Blocking Lock                                  |
+| Communication Channel | Source (Producer) | Destination (Consumer) | FreeRTOS Object | Payload/Signal Structure |
+| :--- | :--- | :--- | :--- | :--- |
+| Motion Signaling | MotionTask | StateTask, SensorTask | Event Group (systemEventGroup) | EVENT_MOTION bit |
+| System State | StateTask | DisplayTask | Event Group (systemEventGroup) | EVENT_ACTIVE bit |
+| UI Event Stream | InputTask | DisplayTask | Queue (inputQueue) | uint8_t (DisplayMode enum index) |
+| Telemetry Dispatch | SensorTask | DisplayTask, AlarmTask | Queues (sensorQueue, alarmQueue) | SensorData struct |
+| Unified Display Event Handling | SensorTask, InputTask | DisplayTask | Queue Set (displayQueueSet) | Queue member notification |
+| Thread-safe Application Logging | SensorTask, InputTask, MotionTask, StateTask | UART Serial Monitor | Mutex (serialMutex) | Mutual exclusion lock |
 
 ### Communication Channel Mechanics
 
 #### 1. System State & Motion Signaling (systemEventGroup)
 
-    - Mechanism: xEventGroupSetBits() / xEventGroupClearBits() / xEventGroupGetBits()
-    - Interactions:
-        1. Motion Tracking: When MotionTask detects physical movement via the PIR sensor, it sets the EVENT_MOTION bit.
-        2. State Management: StateTask continuously monitors EVENT_MOTION. If motion is present, it resets its 15-second inactivity timer and ensures EVENT_ACTIVE is set. If the timer expires without motion, it clears the EVENT_ACTIVE bit.
+- Mechanism: `xEventGroupSetBits()`, `xEventGroupClearBits()`, and `xEventGroupGetBits()`.
+- Interactions:
+  1. MotionTask sets EVENT_MOTION when the PIR sensor detects movement.
+  2. MotionTask clears EVENT_MOTION when movement is no longer detected.
+  3. StateTask periodically reads EVENT_MOTION and EVENT_ACTIVE.
+  4. When motion is detected, StateTask resets the inactivity time reference.
+  5. When the inactivity duration exceeds 15000ms, StateTask clears EVENT_ACTIVE.
+  6. When motion is detected while the system is Inactive, StateTask sets EVENT_ACTIVE.
+  7. SensorTask reads EVENT_MOTION when constructing the SensorData payload.
+  8. DisplayTask reads EVENT_ACTIVE before updating the OLED display.
 
 #### 2. Unified Display Handling (displayQueueSet)
 
-    - Mechanism: FreeRTOS Queue Set (xQueueCreateSet)
-    - Behavior: To prevent DisplayTask from spinning or blocking on multiple individual queues, sensorQueue and inputQueue are combined into displayQueueSet.
-    - Interactions:
-        1. DisplayTask blocks xQueueSelectFromSet() until an event arrives from either user input or sensor telemetry.
-        2. It reads the active member, updates its local SensorData or currentMode index, checks the EVENT_ACTIVE state, and immediately updates the OLED.
+- Mechanism: FreeRTOS Queue Set using `xQueueCreateSet()`, `xQueueAddToSet()`, and `xQueueSelectFromSet()`.
+- Behavior: sensorQueue and inputQueue are combined into displayQueueSet, allowing DisplayTask to wait for either source without continuously polling individual queues.
+- Interactions:
+  1. DisplayTask blocks through `xQueueSelectFromSet()`.
+  2. Incoming sensor telemetry or an encoder event makes a queue member available.
+  3. DisplayTask receives data from the corresponding queue.
+  4. DisplayTask updates its local telemetry or display-mode value.
+  5. DisplayTask reads EVENT_ACTIVE and updates or clears the OLED accordingly.
+
+Changes to EVENT_ACTIVE do not directly notify displayQueueSet. The updated system state is applied during the next display update.
 
 #### 3. Environmental Telemetry Dispatching (sensorQueue & alarmQueue)
 
-    - Mechanism: FreeRTOS Queues (xQueueSend / xQueueReceive)
-    - Behavior: Every 2 secondsm SensorTask reads the DHT22 and LDR. It packs this data—along with the live EVENT_MOTION status—into a SensorData struct.
-    - Interactions:
-        1. It calls rtos_send_sensor_data(), which dispatches the exact same payload to two separate queues: sensorQueue and alarmQueue.
-        2. AlarmTask unblocks on alarmQueue to evaluate temperature limits (<= 18°C or >= 30°C) and update the buzzer.
+- Mechanism: FreeRTOS Queues using `xQueueSend()` and `xQueueReceive()`.
+- Behavior: SensorTask periodically collects temperature, humidity, and relative light percentage, then combines these readings with the current motion status.
+- Interactions:
+  1. SensorTask calls `AppTasks::sensor_data_queue()`.
+  2. Sensor readings are packaged into an AppSensor::SensorData struct.
+  3. If a sensor operation fails, its corresponding reading is replaced with a fallback value of zero.
+  4. The current motion status is obtained from EVENT_MOTION.
+  5. The same SensorData payload is sent to sensorQueue and alarmQueue.
+  6. DisplayTask receives the telemetry through sensorQueue.
+  7. AlarmTask receives the telemetry through alarmQueue and evaluates the temperature thresholds.
+
+Both telemetry queues have a capacity of five SensorData items. The producer uses `portMAX_DELAY` when sending data, allowing it to wait if a destination queue becomes full.
 
 #### 4. User Input Routing (inputQueue)
 
-    - Mechanism: FreeRTOS Queue (xQueueSend)
-    - Behavior: When the InputTask processes a rotary encoder state change, it sends the new UI view index (uint8_t currentEncodeMode) to inputQueue. This triggers the displayQueueSet to wake the DisplayTask for an instant screen redraw.
+- Mechanism: FreeRTOS Queue using `xQueueSend()` and `xQueueReceive()`.
+- Behavior: InputTask processes rotary encoder events and sends a new display-mode index whenever the selected display mode changes.
+- Interactions:
+  1. The rotary encoder interrupt service routine records the rotation direction.
+  2. InputTask processes the recorded direction through `AppSensor::encoder_state()`.
+  3. `AppTasks::encoder_data()` compares the current and previous display modes.
+  4. If the display mode changes, the new uint8_t mode value is sent to inputQueue.
+  5. displayQueueSet notifies DisplayTask that an encoder event is available.
+  6. DisplayTask updates the selected telemetry view.
+
+inputQueue has a capacity of five items. Encoder events are sent with a zero blocking timeout.
 
 #### 5. Thread-safe Serial Logging (serialMutex)
 
-    - Mechanism: FreeRTOS Mutex (xSemaphoreTake / xSemaphoreGive)
-    - Behavior: Because multiple tasks independently execute ESP_LOGI commands (eg., SensorTask, MotionTask, InputTask, StateTask), the project utilizes serialMutex.
-    - Rationale: Tasks must acquire the lock before printing to the UART monitor, preventing garbled terminal text caused by concurrent serial writes.
+- Mechanism: FreeRTOS Mutex using `xSemaphoreTake()` and `xSemaphoreGive()`.
+- Behavior: Tasks that produce runtime application logs acquire serialMutex before printing their messages.
+- Rationale: The mutex coordinates access to the shared logging operation and reduces interference between application log messages produced by concurrent tasks.
+
+### FreeRTOS Communication Object Configuration
+
+| FreeRTOS Object | Type | Capacity / Configuration |
+| :--- | :--- | :--- |
+| sensorQueue | Queue | 5 SensorData items |
+| alarmQueue | Queue | 5 SensorData items |
+| inputQueue | Queue | 5 uint8_t items |
+| displayQueueSet | Queue Set | Capacity of 10 combined queue items |
+| systemEventGroup | Event Group | EVENT_ACTIVE and EVENT_MOTION |
+| serialMutex | Mutex | Mutual exclusion for application logging |
+
+EVENT_ALARM is declared in the firmware but is currently reserved and unused. Temperature alarm handling is performed through alarmQueue.
 
 ## State Machine
 
 <img width="1196" height="658" alt="State Machine" src="https://github.com/user-attachments/assets/5462e85c-784a-4f79-80a6-7d906f2aaf0b" />
 
-The system state machine operates on a continuous evaluation loop between two primary states: ACTIVE and INACTIVE. The transitions are strictly governed by motion detection events and a 15-second inactivity timeout.
+The system state machine operates through periodic evaluation between two primary states: ACTIVE and INACTIVE. State transitions are governed by motion detection and a configured inactivity timeout of 15000ms.
 
-#### Initial State: The system boots directly into the ACTIVE state.
-#### While ACTIVE:
-  - Motion Detected: If motion is detected, the internal timer resets (currentTime = 0), and the system loops back to remain in the ACTIVE state.
-  - No Motion (Under Timeout): If no motion is detected but the elapsed time is strictly less than 15 seconds (currentTime < Timeout), the system loops back and maintains the ACTIVE state.
-  - No Motion (Timeout Exceeded): If no motion is detected and the elapsed time surpasses the 15-second threshold (Timeout < currentTime), the system transitions into the INACTIVE state.
-#### While INACTIVE:
-  - Motion Detected: The system remains asleep until motion is detected again, which immediately triggers a transition back to the ACTIVE state, resetting the cycle.
+### Initial State
+
+The system initializes in the ACTIVE state by setting EVENT_ACTIVE during FreeRTOS initialization.
+
+### While ACTIVE
+
+- Motion Detected: The inactivity time reference is reset, and the system remains ACTIVE.
+- No Motion (Within Timeout): If the elapsed inactivity duration is less than or equal to 15000ms, the system remains ACTIVE.
+- No Motion (Timeout Exceeded): If the elapsed inactivity duration exceeds 15000ms, the system transitions to INACTIVE.
+
+### While INACTIVE
+
+- No Motion: The system remains INACTIVE.
+- Motion Detected: The inactivity time reference is reset, and the system transitions back to ACTIVE.
+
+### State Transition Table
+
+| Current State | Motion Detected | Elapsed Inactivity Duration | Next State |
+| :--- | :--- | :--- | :--- |
+| ACTIVE | Yes | Timer reset | ACTIVE |
+| ACTIVE | No | Less than 15000ms | ACTIVE |
+| ACTIVE | No | Exactly 15000ms | ACTIVE |
+| ACTIVE | No | Greater than 15000ms | INACTIVE |
+| INACTIVE | No | Any duration | INACTIVE |
+| INACTIVE | Yes | Timer reset | ACTIVE |
+
+StateTask evaluates these conditions periodically using a 100ms delay. The elapsed inactivity duration is calculated from the FreeRTOS tick count.
+
+The state-transition decision is implemented separately through `AppTasks::evaluate_system_state()`, allowing the logic to be verified independently through unit testing.
+
+### System Behavior by State
+
+| Operation | ACTIVE | INACTIVE |
+| :--- | :--- | :--- |
+| Environmental Sensor Sampling | Enabled | Enabled |
+| Motion Detection | Enabled | Enabled |
+| Rotary Encoder Processing | Enabled | Enabled |
+| Temperature Alarm Evaluation | Enabled | Enabled |
+| OLED Telemetry Rendering | Enabled | Display Cleared |
+| FreeRTOS Task Execution | Enabled | Enabled |
+
+The INACTIVE state does not place the ESP32 into hardware sleep or suspend its FreeRTOS tasks. It controls whether telemetry is rendered on the OLED display.
+
+The display applies the current system state when the next sensor data or encoder event triggers a display update.
 
 ## Repository Structure
 
@@ -310,7 +416,7 @@ This separation keeps hardware-specific operations in `AppSensor` while keeping 
 
 ## Unit Testing
 
-Unit testing was performed using the **Unity Test Framework** integrated with PlatformIO. The tests verify the system's core decision logic without requiring direct interaction with the simulated sensors or peripherals.
+Unit testing was performed using the Unity Test Framework integrated with PlatformIO. The tests verify the system's core decision logic without requiring direct interaction with the simulated sensors or peripherals.
 
 The unit tests are located in:
 
@@ -378,7 +484,7 @@ Six tests verify the Active/Inactive state logic and its 15-second inactivity ti
 
 These tests verify the boundary behavior of `AppTasks::evaluate_system_state()`.
 
-The current implementation transitions from Active to Inactive only when the elapsed inactivity time is **greater than** the configured timeout:
+The current implementation transitions from Active to Inactive only when the elapsed inactivity time is greater than the configured timeout:
 
 ```text
 elapsed < 15000 ms  -> ACTIVE
@@ -410,7 +516,9 @@ Temperature <= 18°C        -> LOW_TEMPERATURE
 Temperature >= 30°C       -> HIGH_TEMPERATURE
 ```
 
-The `temperature_recovers` test additionally verifies that the alarm state can return from an abnormal temperature to `NORMAL` when the temperature returns to the normal range.
+The `temperature_recovers` test additionally verifies that `AppSensor::evaluate_temperature()` returns `NORMAL` when a normal temperature reading of 24.0°C follows a high temperature reading of 35.0°C.
+
+The unit tests verify the temperature classification and system-state decision logic independently of the physical peripherals. They do not directly verify buzzer operation, OLED rendering, sensor accuracy, or FreeRTOS task scheduling. These behaviors are covered separately through functional verification.
 
 ### Unity Test Execution
 
