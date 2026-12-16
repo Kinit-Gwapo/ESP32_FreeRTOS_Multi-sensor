@@ -15,7 +15,7 @@ This ESP32 project is a smart monitoring and alert system designed to track moti
 
 - Interactive Multi-Screen OLED Display: Uses an SSD1306 OLED display paired with a rotary encoder to let users manually cycle through four telemetry views: temperature, humidity, light level, and motion status. The display is cleared during the Inactive state and resumes displaying telemetry when the system returns to the Active state and receives a display update.
 
-- **Automated Temperature Alarm:** Employs a passive piezo buzzer to provide audible alerts whenever the measured temperature reaches the configured low-temperature threshold (<= 18°C) or high-temperature threshold (>= 30°C).
+- Automated Temperature Alarm: Employs a passive piezo buzzer to provide audible alerts whenever the measured temperature reaches the configured low-temperature threshold (<= 18°C) or high-temperature threshold (>= 30°C).
 
 ## Learning Objectives
 
@@ -422,7 +422,7 @@ PlatformIO manages the ESP32 platform, ESP-IDF framework, compiler toolchain, an
 Clone the project repository using Git:
 
 ```powershell
-git clone <repository-url>
+git clone https://github.com/Kinit-Gwapo/ESP32_FreeRTOS_Multi-sensor.git
 ```
 
 Move into the project directory:
