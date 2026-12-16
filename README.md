@@ -1113,15 +1113,414 @@ All tested functional behaviors operated as intended during the Wokwi simulation
 
 ## Engineering Decisions
 
+The project was designed primarily to demonstrate and apply the fundamental concepts of FreeRTOS, task scheduling, inter-task communication, interrupts, and embedded sensor integration. Because of this, several implementation decisions favor readability and clear separation of responsibilities rather than maximum performance or minimum resource usage.
 
+### 1. Simplified Periodic Sensor Acquisition
+
+The DHT22 and LDR are handled together by SensorTask and sampled once every 2 seconds.
+
+Instead of creating separate tasks or attempting to begin multiple sensor operations within a very small time window, the sensors are read sequentially:
+
+```text
+DHT22 Reading → LDR Reading → Package Data → Dispatch Data → Wait for Next Period
+```
+
+This approach was chosen because the environmental measurements do not require precise synchronization. Temperature, humidity, and room lighting normally change slowly compared with the task's sampling interval.
+
+Keeping these sensors inside one periodic task also makes the sensor acquisition process easier to understand and avoids introducing additional synchronization mechanisms solely to coordinate multiple sensor tasks.
+
+Timing-sensitive communication is still handled where required. In particular, the DHT22's data protocol uses microsecond-level timing during its signal acquisition.
+
+### 2. Separate Tasks Based on Responsibility
+
+The application divides its behavior into six FreeRTOS tasks:
+
+- SensorTask
+- DisplayTask
+- InputTask
+- AlarmTask
+- MotionTask
+- StateTask
+
+Each task has a specific responsibility instead of placing the entire application inside one continuous loop.
+
+This structure was selected to demonstrate how an embedded application can be divided into independent FreeRTOS responsibilities. It also makes the relationship between producers, consumers, periodic tasks, and event-driven tasks easier to observe.
+
+The resulting architecture is not intended to minimize the number of tasks. Instead, it emphasizes task organization and the basic operation of a real-time operating system.
+
+### 3. Multiple Queues for Independent Data Consumers
+
+SensorTask sends the same `SensorData` structure to both `sensorQueue` and `alarmQueue`.
+
+```text
+                         ┌── sensorQueue ──→ DisplayTask
+SensorTask → SensorData ─┤
+                         └── alarmQueue ───→ AlarmTask
+```
+
+Using separate queues creates an independent communication path for each consumer.
+
+DisplayTask can process sensor information for the OLED while AlarmTask can independently evaluate the same temperature information for the buzzer.
+
+An alternative design could use a shared data structure, task notifications, or another synchronization mechanism to reduce data duplication. However, doing so would change the current data flow and introduce additional shared-data synchronization.
+
+The multiple-queue approach was therefore retained because it keeps the producer-consumer relationships simple and explicit. The trade-off is additional data copying and the possibility of additional delay when a destination queue is full.
+
+### 4. Queue Set for Display Events
+
+DisplayTask needs to respond to two different sources:
+
+- New sensor telemetry from `sensorQueue`
+- New display modes from `inputQueue`
+
+Instead of continuously checking both queues, the two queues are placed inside `displayQueueSet`.
+
+This allows DisplayTask to remain blocked until one of the queues contains new information. The design demonstrates the use of a FreeRTOS Queue Set while avoiding continuous polling of both communication channels.
+
+### 5. Event Group for Shared System State
+
+Motion and Active/Inactive states are represented using bits in `systemEventGroup`.
+
+The event group provides a centralized location where different tasks can read or modify system-wide state without creating separate Boolean variables for every task.
+
+`EVENT_MOTION` represents the current PIR motion state, while `EVENT_ACTIVE` represents whether the system is currently Active or Inactive.
+
+This approach was selected because multiple tasks require access to these states:
+
+- MotionTask updates the motion state.
+- StateTask evaluates motion and controls the Active/Inactive state.
+- SensorTask includes the current motion state in `SensorData`.
+- DisplayTask checks the Active state before updating the OLED.
+
+### 6. Periodic PIR Evaluation
+
+The PIR sensor is evaluated by MotionTask every 100ms instead of using a GPIO interrupt.
+
+This was chosen to keep motion handling straightforward and easy to follow. A 100ms polling period is sufficiently responsive for the intended room-monitoring demonstration, where human movement does not require microsecond-level detection.
+
+The polling approach also makes the relationship between MotionTask, the event group, and StateTask easier to demonstrate.
+
+### 7. Interrupt-Assisted Rotary Encoder
+
+The rotary encoder uses a GPIO interrupt on the CLK signal rather than continuously polling both encoder pins.
+
+The encoder hardware and GPIO interrupt are initialized once during sensor initialization. When a rising edge occurs on the CLK signal, the interrupt service routine checks the DT signal to determine whether the encoder was rotated clockwise or counterclockwise.
+
+The interrupt service routine only records the detected direction and indicates that a new encoder event is available. The higher-level processing is then handled by InputTask during its 10ms execution period.
+
+This design was selected to keep the interrupt service routine short and avoid performing display updates, queue operations, or other larger application operations directly inside the interrupt.
+
+The approach demonstrates the separation between:
+
+```text
+Hardware Event → ISR → Stored Encoder State → InputTask → inputQueue → DisplayTask
+
+### 8. Centralized Active/Inactive State Management
+
+StateTask is responsible for deciding whether the system should remain Active or become Inactive.
+
+MotionTask only reports the motion state. It does not directly control the OLED or inactivity behavior.
+
+This separation was selected so that motion detection and system-state decisions remain independent responsibilities:
+
+```text
+PIR → MotionTask → EVENT_MOTION → StateTask → EVENT_ACTIVE
+                                             ↓
+                                        DisplayTask
+```
+
+The resulting state logic can also be tested independently through `evaluate_system_state()` without requiring the physical PIR sensor or OLED.
+
+### 9. Simple Temperature Alarm Classification
+
+Temperature alarm behavior uses three states:
+
+```text
+LOW_TEMPERATURE
+NORMAL
+HIGH_TEMPERATURE
+```
+
+The fixed thresholds are:
+
+```text
+Temperature <= 18°C  → Low Temperature
+18°C < Temperature < 30°C → Normal
+Temperature >= 30°C → High Temperature
+```
+
+This direct threshold-based implementation was chosen because the purpose of the alarm is to demonstrate sensor-data processing and actuator control rather than implement an advanced environmental control algorithm.
+
+### 10. Separation Between Hardware and FreeRTOS Responsibilities
+
+The project separates most hardware-related operations into `AppSensor` and FreeRTOS-related operations into `AppTasks`.
+
+`AppSensor` handles operations such as:
+
+- DHT22 communication
+- LDR ADC conversion
+- PIR GPIO reading
+- Rotary encoder state
+- SSD1306 rendering
+- Buzzer control
+
+`AppTasks` handles:
+
+- FreeRTOS tasks
+- Queues
+- Queue sets
+- Event groups
+- Mutexes
+- Task timing
+- System-state coordination
+
+This separation was selected to make the program easier to understand and maintain. It also prevents the main application entry point from containing the complete system implementation.
+
+The resulting `app_main()` only initializes the hardware module and starts the FreeRTOS task module.
+
+---
 
 ## Limitations
 
+The current implementation successfully demonstrates the intended FreeRTOS multi-sensor system, but several limitations result from the simplified design decisions.
 
+### 1. Sensors Are Not Sampled Simultaneously
+
+The DHT22 and LDR are read sequentially inside SensorTask rather than being sampled at exactly the same instant.
+
+The DHT22 operation is completed before the LDR reading is taken. Therefore, the temperature, humidity, and light values inside one `SensorData` structure do not represent measurements captured at precisely the same time.
+
+For the current application, this difference is small compared with the 2-second sampling interval and the relatively slow changes in room environmental conditions.
+
+### 2. PIR Uses Periodic Polling
+
+MotionTask checks the PIR sensor every 100ms.
+
+A state change that occurs between two polling operations is therefore not observed until the next MotionTask execution. Very short signals occurring entirely between polling intervals could theoretically be missed.
+
+For the current room-motion application and simulated PIR behavior, this polling interval provides adequate responsiveness.
+
+### 3. Multiple Sensor Data Copies
+
+SensorTask sends a copy of `SensorData` to both `sensorQueue` and `alarmQueue`.
+
+This consumes more queue memory than a design where consumers access one synchronized shared data structure.
+
+Because both sends use `portMAX_DELAY`, SensorTask may also remain blocked if either destination queue becomes full until queue space becomes available.
+
+### 4. Display State Changes Are Not Direct Display Events
+
+`displayQueueSet` contains only `sensorQueue` and `inputQueue`.
+
+A change to `EVENT_ACTIVE` does not directly wake DisplayTask. Therefore, when StateTask changes the system from Active to Inactive or back to Active, the OLED applies that state during the next sensor or rotary encoder display event.
+
+With SensorTask producing new telemetry every 2 seconds, this can introduce a short delay between a system-state transition and the corresponding OLED update.
+
+### 5. Sensor Failure Uses Zero as a Fallback Value
+
+When DHT22 acquisition fails, the temperature and humidity values placed into `SensorData` are set to `0.0`. A failed LDR acquisition similarly produces a light value of `0`.
+
+This keeps the data structure simple because every consumer always receives valid numeric fields.
+
+However, a failed DHT22 temperature reading of `0.0°C` also falls within the low-temperature alarm range. Therefore, a DHT22 communication failure could be interpreted by AlarmTask as a valid low-temperature condition.
+
+The current `SensorData` structure does not include separate validity flags that allow consumers to distinguish a failed measurement from an actual zero reading.
+
+### 6. LDR Percentage Is a Relative Measurement
+
+The LDR implementation uses fixed raw ADC values representing the expected dark and bright limits and maps the resulting value between 0% and 100%.
+
+The resulting value is therefore a **relative light percentage**, not a calibrated measurement of illumination in lux.
+
+Changes in Wokwi's simulated illumination correctly affect this percentage, but the percentage should not be interpreted as an absolute physical light measurement.
+
+### 7. Rotary Encoder Events Can Be Combined
+
+The rotary encoder interrupt records the latest detected direction using shared state, while InputTask processes the stored event every 10ms.
+
+This simple approach is sufficient for normal user interaction and keeps the ISR and task communication easy to understand. However, the encoder events themselves are not individually queued.
+
+If multiple encoder edges occur before InputTask processes the stored state, the latest event may replace an earlier unprocessed event. Very rapid encoder rotation could therefore cause some intermediate steps to be missed.
+
+For the intended manual rotary encoder interaction, this behavior did not affect normal operation during functional verification.
+
+### 8. Limited Physical Input Conditioning
+
+The current implementation is primarily verified through Wokwi. The simulated rotary encoder is configured without contact bounce.
+
+Physical rotary encoders may produce electrical bouncing and noise that require additional software or hardware debouncing.
+
+Similarly, real sensor readings may contain noise and variations that are not fully represented by the simulator.
+
+### 9. Fixed Configuration Values
+
+Several application parameters are currently fixed in the firmware, including:
+
+- GPIO assignments
+- 2-second environmental sensor sampling period
+- 100ms PIR polling period
+- 100ms state evaluation period
+- 15-second inactivity timeout
+- 18°C low-temperature threshold
+- 30°C high-temperature threshold
+- LDR dark and bright ADC reference values
+
+Changing these values currently requires modifying and rebuilding the firmware.
+
+### 10. Inactive State Is a Logical State Only
+
+The Inactive state clears the OLED contents but does not place the ESP32 into a hardware power-saving or sleep mode.
+
+Sensor acquisition, motion detection, state evaluation, input handling, and the other FreeRTOS tasks continue to operate while the system is Inactive.
+
+The current Active/Inactive mechanism is therefore intended for application-state management rather than power management.
+
+### 11. Limited Runtime Error Recovery
+
+The application checks whether queues, the event group, and the serial mutex are successfully created and reports failures through the serial monitor.
+
+However, the current implementation does not provide a complete recovery procedure if these FreeRTOS objects cannot be created. Task creation results are also not currently used to perform application-level recovery.
+
+The design assumes that the required resources are successfully available during normal startup.
+
+---
 
 ## Future Improvements
 
+The current system can be extended while preserving the existing FreeRTOS architecture and separation between hardware and task responsibilities.
 
+### 1. Independent or Coordinated Sensor Acquisition
+
+Environmental sensors could be handled through independent acquisition mechanisms when more precise measurement timing is required.
+
+Instead of sequentially completing each sensor operation, future implementations could coordinate sensor acquisition so that measurements represent a more closely aligned sampling period.
+
+This would be more useful if additional sensors with longer conversion times or stricter timing requirements are added.
+
+### 2. Event-Driven PIR Detection
+
+The PIR sensor could use a GPIO interrupt instead of periodic 100ms polling.
+
+The interrupt could notify MotionTask through a task notification, queue, or event mechanism. MotionTask could then remain blocked until a motion event occurs rather than waking periodically.
+
+This would reduce unnecessary task execution while improving response time to motion transitions.
+
+### 3. Improved Sensor Data Distribution
+
+The duplicated `SensorData` queues could be replaced or redesigned if memory efficiency and latency become more important.
+
+Possible approaches include:
+
+- A synchronized shared latest-data structure
+- Task notifications for simple events
+- A central data-processing task
+- Separate queues containing only the fields required by each consumer
+
+For example, AlarmTask only requires temperature information, while DisplayTask requires the complete telemetry structure.
+
+Such changes could reduce unnecessary data copying, although they would make the communication architecture more complex.
+
+### 4. Direct System-State Notification to DisplayTask
+
+A dedicated state event could be added to the display communication path so that Active/Inactive transitions immediately wake DisplayTask.
+
+This would allow the OLED to clear immediately when the system becomes Inactive and refresh immediately when the system becomes Active, instead of waiting for the next sensor or encoder queue event.
+
+### 5. Sensor Validity Information
+
+`SensorData` could be extended with validity information for individual measurements.
+
+For example:
+
+```cpp
+bool dhtValid;
+bool ldrValid;
+```
+
+Consumers could then distinguish between:
+
+```text
+Valid temperature of 0°C
+```
+
+and:
+
+```text
+DHT22 communication failure
+```
+
+AlarmTask could ignore invalid temperature readings instead of interpreting the fallback value as a low-temperature condition.
+
+### 6. Sensor Filtering and Calibration
+
+Future versions could improve the quality of sensor readings through:
+
+- ADC averaging
+- Moving-average filtering
+- LDR calibration
+- DHT22 validation
+- Physical sensor calibration
+
+The LDR could also be calibrated against a known light meter if an approximate lux measurement is required instead of the current relative percentage.
+
+### 7. Improved Rotary Encoder Event Handling
+
+The rotary encoder ISR could directly communicate individual encoder events to InputTask using an ISR-safe FreeRTOS mechanism.
+
+Possible improvements include:
+
+- ISR-safe queues
+- Direct-to-task notifications
+- Software debouncing
+- Hardware debouncing
+
+This would preserve individual encoder events during rapid rotation and improve reliability when using a physical rotary encoder.
+
+The current implementation was intentionally kept simpler because storing the latest encoder direction is sufficient for demonstrating interrupt handling and task-based processing in the present system.
+
+### 8. Configurable System Parameters
+
+Application parameters could be moved into centralized configuration constants or ESP-IDF Kconfig options.
+
+Configurable parameters could include:
+
+- Temperature alarm thresholds
+- Sensor sampling period
+- PIR polling period
+- Inactivity timeout
+- LDR calibration values
+- GPIO assignments
+
+This would allow the application to be adapted without modifying the main implementation logic.
+
+### 9. Power Management
+
+The current logical Inactive state could be extended with ESP32 power-management features.
+
+Possible improvements include reducing peripheral activity, lowering CPU activity, or using an appropriate ESP32 sleep mode when the application does not require continuous operation.
+
+Motion or another external event could then be used as part of the wake-up strategy where supported by the selected hardware design.
+
+### 10. Expanded Hardware Verification
+
+The current Wokwi simulation provides functional verification of the implemented system behavior.
+
+Future development could repeat the same verification using physical hardware to evaluate conditions that simulation cannot fully reproduce, including:
+
+- Sensor noise
+- ADC variation
+- Rotary encoder contact bounce
+- Electrical interference
+- Real PIR behavior
+- Sensor accuracy
+- Power consumption
+- Long-duration system stability
+
+### 11. Expanded Error Handling
+
+Startup and runtime error handling could be extended so that failures in task creation, queue creation, peripheral initialization, or sensor communication result in defined recovery behavior.
+
+Depending on the failure, the application could retry initialization, disable only the affected subsystem, report a fault state, or safely restart the system.
 
 ## References and Acknowledgments
 
