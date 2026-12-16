@@ -158,16 +158,12 @@ ESP32_FreeRTOS_Multi-sensor/
 ├── src/
 │   ├── AppSensor.cpp
 │   ├── AppTasks.cpp
+|   ├── idf_component.yml
 │   └── main.cpp
 │
 ├── test/
 │   └── test_logic/
 │       └── test_main.cpp
-│
-├── diagrams/
-│   ├── architecture.png
-│   ├── task-flow.png
-│   └── state-machine.png
 │
 ├── custom_2MB_partition.csv
 ├── diagram.json
