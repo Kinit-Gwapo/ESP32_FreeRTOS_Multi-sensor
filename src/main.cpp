@@ -1,3 +1,4 @@
+#ifndef PIO_UNIT_TESTING
 #include "esp_log.h"
 #include "AppSensor.hpp"
 #include "AppTasks.hpp"
@@ -15,3 +16,4 @@ extern "C" void app_main()
     app_sensor.sensor_init();
     app_tasks.task_init(app_sensor);
 }
+#endif
