@@ -310,7 +310,175 @@ This separation keeps hardware-specific operations in `AppSensor` while keeping 
 
 ## Unit Testing
 
+Unit testing was performed using the **Unity Test Framework** integrated with PlatformIO. The tests verify the system's core decision logic without requiring direct interaction with the simulated sensors or peripherals.
 
+The unit tests are located in:
+
+```text
+test/
+└── test_logic/
+    └── test_main.cpp
+```
+
+### Test Environment
+
+A separate PlatformIO environment named `esp32dev_test` is used for unit testing:
+
+```ini
+[env:esp32dev_test]
+platform = espressif32@^8.0.0
+board = esp32dev
+framework = espidf
+
+board_build.partitions = custom_2MB_partition.csv
+
+test_framework = unity
+test_build_src = yes
+
+build_flags = -DPIO_UNIT_TESTING
+```
+
+The test environment uses the same ESP32 board and ESP-IDF framework as the main firmware.
+
+`test_build_src = yes` allows the production source files containing the functions under test to be compiled together with the test program.
+
+The `PIO_UNIT_TESTING` macro separates the normal application entry point from the unit-test entry point. During testing, the normal `app_main()` is excluded and `test/test_logic/test_main.cpp` provides the `app_main()` used to execute the Unity tests.
+
+### Running the Unit Tests
+
+The tests are executed directly from the PlatformIO terminal using:
+
+```powershell
+pio test -e esp32dev_test
+```
+
+PlatformIO compiles the test program and executes the Unity test cases on the ESP32 target.
+
+A clean build can optionally be performed before testing:
+
+```powershell
+pio run -e esp32dev_test -t clean
+pio test -e esp32dev_test
+```
+
+Cleaning is useful after modifying the build configuration but is not required before every test run.
+
+### System-State Tests
+
+Six tests verify the Active/Inactive state logic and its 15-second inactivity timeout.
+
+| Test | Input Condition | Expected Result |
+| :--- | :--- | :--- |
+| `active_before_timeout` | Active, no motion, 14999 ms elapsed | Active |
+| `active_at_timeout` | Active, no motion, 15000 ms elapsed | Active |
+| `active_after_timeout` | Active, no motion, 15001 ms elapsed | Inactive |
+| `active_with_motion` | Active with motion detected | Active |
+| `inactive_without_motion` | Inactive with no motion | Inactive |
+| `inactive_with_motion` | Inactive with motion detected | Active |
+
+These tests verify the boundary behavior of `AppTasks::evaluate_system_state()`.
+
+The current implementation transitions from Active to Inactive only when the elapsed inactivity time is **greater than** the configured timeout:
+
+```text
+elapsed < 15000 ms  -> ACTIVE
+elapsed = 15000 ms  -> ACTIVE
+elapsed > 15000 ms  -> INACTIVE
+```
+
+Motion keeps an Active system active and returns an Inactive system to the Active state.
+
+### Temperature Alarm Tests
+
+Seven tests verify the temperature classification performed by `AppSensor::evaluate_temperature()`.
+
+| Test | Input | Expected Result |
+| :--- | ---: | :--- |
+| `temperature_below_low` | 17.9°C | `LOW_TEMPERATURE` |
+| `temperature_at_low` | 18.0°C | `LOW_TEMPERATURE` |
+| `temperature_above_low` | 18.1°C | `NORMAL` |
+| `temperature_below_high` | 29.9°C | `NORMAL` |
+| `temperature_at_high` | 30.0°C | `HIGH_TEMPERATURE` |
+| `temperature_above_high` | 30.1°C | `HIGH_TEMPERATURE` |
+| `temperature_recovers` | 35.0°C followed by 24.0°C | `NORMAL` |
+
+These tests verify both sides of each temperature boundary:
+
+```text
+Temperature <= 18°C        -> LOW_TEMPERATURE
+18°C < Temperature < 30°C -> NORMAL
+Temperature >= 30°C       -> HIGH_TEMPERATURE
+```
+
+The `temperature_recovers` test additionally verifies that the alarm state can return from an abnormal temperature to `NORMAL` when the temperature returns to the normal range.
+
+### Unity Test Execution
+
+The test program provides its own ESP-IDF entry point:
+
+```cpp
+extern "C" void app_main()
+{
+    UNITY_BEGIN();
+
+    RUN_TEST(active_before_timeout);
+    RUN_TEST(active_at_timeout);
+    RUN_TEST(active_after_timeout);
+    RUN_TEST(active_with_motion);
+    RUN_TEST(inactive_without_motion);
+    RUN_TEST(inactive_with_motion);
+
+    RUN_TEST(temperature_below_low);
+    RUN_TEST(temperature_at_low);
+    RUN_TEST(temperature_above_low);
+    RUN_TEST(temperature_below_high);
+    RUN_TEST(temperature_at_high);
+    RUN_TEST(temperature_above_high);
+    RUN_TEST(temperature_recovers);
+
+    UNITY_END();
+}
+```
+
+Unity executes each test independently and reports whether the expected result matches the actual result.
+
+### Terminal Monitor Results
+
+The completed test run produced the following result:
+
+```text
+I (207) main_task: Calling app_main()
+test/test_logic/test_main.cpp:81:active_before_timeout:PASS
+test/test_logic/test_main.cpp:82:active_at_timeout:PASS
+test/test_logic/test_main.cpp:83:active_after_timeout:PASS
+test/test_logic/test_main.cpp:84:active_with_motion:PASS
+test/test_logic/test_main.cpp:85:inactive_without_motion:PASS
+test/test_logic/test_main.cpp:86:inactive_with_motion:PASS
+test/test_logic/test_main.cpp:87:temperature_below_low:PASS
+test/test_logic/test_main.cpp:88:temperature_at_low:PASS
+test/test_logic/test_main.cpp:89:temperature_above_low:PASS
+test/test_logic/test_main.cpp:90:temperature_below_high:PASS
+test/test_logic/test_main.cpp:91:temperature_at_high:PASS
+test/test_logic/test_main.cpp:92:temperature_above_high:PASS
+test/test_logic/test_main.cpp:93:temperature_recovers:PASS
+
+-----------------------
+13 Tests 0 Failures 0 Ignored
+OK
+I (277) main_task: Returned from app_main()
+```
+
+### Test Result Summary
+
+| Test Category | Tests | Passed | Failed | Ignored |
+| :--- | ---: | ---: | ---: | ---: |
+| System-State Logic | 6 | 6 | 0 | 0 |
+| Temperature Alarm Logic | 7 | 7 | 0 | 0 |
+| **Total** | **13** | **13** | **0** | **0** |
+
+All **13 unit tests passed successfully**, with **0 failures** and **0 ignored tests**.
+
+The results verify that the Active/Inactive state-transition logic and temperature alarm classification behave correctly at normal values and at their exact boundary conditions.
 
 ## Static Code Analysis
 
