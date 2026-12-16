@@ -167,6 +167,7 @@ namespace app
     void AppTasks::inputTask(void *pvParameters)
     {
         AppTasks *self = static_cast<AppTasks *>(pvParameters);
+        
         TickType_t xLastWakeTime = xTaskGetTickCount();
 
         uint8_t prev_current_encode_mode = 0;
