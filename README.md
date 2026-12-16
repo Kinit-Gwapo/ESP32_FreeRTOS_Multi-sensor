@@ -404,11 +404,183 @@ This separation keeps hardware-specific operations in `AppSensor` while keeping 
 
 ## Getting Started
 
+This project is developed using Visual Studio Code, PlatformIO, and the ESP-IDF framework for the ESP32. The project can be built for an ESP32 development board and can also be executed using the Wokwi simulator.
 
+### Prerequisites
+
+Before building the project, install the following:
+
+- Visual Studio Code
+- PlatformIO IDE extension for Visual Studio Code
+- Git for cloning the repository
+- Wokwi for Visual Studio Code if the project will be executed using the Wokwi simulator
+
+PlatformIO manages the ESP32 platform, ESP-IDF framework, compiler toolchain, and other required build tools through the project's `platformio.ini` configuration.
+
+### Clone the Repository
+
+Clone the project repository using Git:
+
+```powershell
+git clone <repository-url>
+```
+
+Move into the project directory:
+
+```powershell
+cd ESP32_FreeRTOS_Multi-sensor
+```
+
+Alternatively, the repository can be cloned using Visual Studio Code's built-in Git support.
+
+### Open the Project
+
+Open the project directory in Visual Studio Code:
+
+```powershell
+code .
+```
+
+The root project directory should contain the PlatformIO configuration file:
+
+```text
+ESP32_FreeRTOS_Multi-sensor/
+├── include/
+├── src/
+├── test/
+├── custom_2MB_partition.csv
+├── diagram.json
+├── platformio.ini
+├── README.md
+└── wokwi.toml
+```
+
+PlatformIO automatically detects `platformio.ini` and configures the project environments.
+
+### Main Firmware Environment
+
+The normal application firmware uses the `esp32dev` PlatformIO environment:
+
+```ini
+[env:esp32dev]
+platform = espressif32@^8.0.0
+board = esp32dev
+framework = espidf
+monitor_speed = 115200
+
+board_build.partitions = custom_2MB_partition.csv
+```
+
+The environment targets an ESP32 development board and uses the ESP-IDF framework.
+
+A custom partition table named `custom_2MB_partition.csv` is used during the firmware build.
+
+### Application Startup
+
+The normal application begins from `app_main()` in `src/main.cpp`.
+
+During startup, the program:
+
+1. Creates the `AppSensor` and `AppTasks` application objects.
+2. Calls `AppSensor::sensor_init()` to initialize the sensors and peripherals.
+3. Calls `AppTasks::task_init()` to initialize the FreeRTOS communication objects and create the application tasks.
+
+The application then operates through the six FreeRTOS tasks responsible for sensor acquisition, motion detection, user input, system-state management, temperature alarms, and OLED display updates.
+
+---
 
 ## Building the Project
 
+The firmware is built using PlatformIO from the Visual Studio Code interface or directly from the PlatformIO terminal.
 
+### Build Using the Terminal
+
+From the root directory of the project, run:
+
+```powershell
+pio run -e esp32dev
+```
+
+PlatformIO will compile the ESP-IDF application and its dependencies using the configuration defined under `[env:esp32dev]`.
+
+A successful build ends with a result similar to:
+
+```text
+========================= [SUCCESS] =========================
+```
+
+The generated firmware files are stored under:
+
+```text
+.pio/
+└── build/
+    └── esp32dev/
+```
+
+This directory contains the compiled application and supporting build artifacts.
+
+### Clean the Build
+
+To remove previously generated build files for the normal firmware environment, run:
+
+```powershell
+pio run -e esp32dev -t clean
+```
+
+The project can then be rebuilt using:
+
+```powershell
+pio run -e esp32dev
+```
+
+A clean build can be useful after changing the PlatformIO configuration, ESP-IDF build configuration, partition table, or other build-related settings.
+
+### Build and Upload to a Physical ESP32
+
+When a compatible ESP32 development board is connected to the computer, PlatformIO can build and upload the firmware using:
+
+```powershell
+pio run -e esp32dev -t upload
+```
+
+PlatformIO automatically attempts to detect the connected upload port.
+
+If automatic port detection is unavailable, the upload port can be specified through the PlatformIO configuration or command-line options.
+
+### Serial Monitor
+
+The normal firmware environment configures the serial monitor to operate at 115200 baud.
+
+After uploading the firmware to a physical ESP32, the serial monitor can be opened using:
+
+```powershell
+pio device monitor -b 115200
+```
+
+The monitor displays runtime information produced by the ESP-IDF logging system, including sensor readings, motion events, rotary encoder events, and Active/Inactive state transitions.
+
+### Build Environments
+
+The project contains separate PlatformIO environments for normal firmware execution and unit testing.
+
+| Environment | Purpose |
+| :--- | :--- |
+| `esp32dev` | Builds and runs the complete application firmware |
+| `esp32dev_test` | Builds and executes the Unity unit tests |
+
+For normal application development, use:
+
+```powershell
+pio run -e esp32dev
+```
+
+For unit testing, use:
+
+```powershell
+pio test -e esp32dev_test
+```
+
+The unit-test environment is documented separately in the Unit Testing section.
 
 ## Running the Wokwi Simulation
 
