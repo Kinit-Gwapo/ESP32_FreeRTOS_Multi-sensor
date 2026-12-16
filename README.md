@@ -1,8 +1,6 @@
 # ESP32 FreeRTOS Multi-sensor
 A Real-Time Multi-sensor Room Monitoring System Project that utilizes the ESP-IDF and ESP-IDF FreeRTOS
 
-# IN-PROGRESS (Getting Started)
-
 ## Project Overview
 
 This ESP32 project is a smart monitoring and alert system designed to track motion and environmental conditions in real time. It collects real-time data from motion, temperature, humidity, and light sensors, displaying clear updates on an OLED screen. Users can navigate settings using a rotary dial, while a piezo buzzer provides instant sound alerts whenever the temperature exceeds the threshold.
