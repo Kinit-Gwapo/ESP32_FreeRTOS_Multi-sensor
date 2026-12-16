@@ -1005,7 +1005,111 @@ These corrections are code-quality improvements only. They do not modify the int
 
 ## Functional Verification
 
+Functional verification was performed using the Wokwi simulator to evaluate the complete system under different simulated environmental conditions and user interactions. The ESP32 firmware, FreeRTOS tasks, sensors, rotary encoder, OLED display, state management, and buzzer were tested together as an integrated system.
 
+All tested functions operated as intended during the simulation.
+
+### Functional Test Results
+
+| Test | Expected Behavior | Observed Result | Status |
+| :--- | :--- | :--- | :---: |
+| Temperature Reading | DHT22 temperature is read and shown correctly on the OLED | Changes in the simulated temperature were correctly reflected on the OLED | PASS |
+| Humidity Reading | DHT22 humidity percentage is read and shown correctly on the OLED | Changes in the simulated humidity percentage were correctly reflected on the OLED | PASS |
+| Light Level | Changes in simulated illumination affect the calculated relative light percentage | Adjusting the simulated illumination changed the relative light percentage displayed by the system | PASS |
+| Motion Detection | PIR sensor detects simulated movement and updates the motion state | Simulated movement was correctly detected and reflected in the displayed motion state | PASS |
+| Motion During Active State | Motion detected within the 15-second inactivity period resets the inactivity timer | PIR movement reset the inactivity period, keeping the system Active and preventing the OLED contents from being cleared | PASS |
+| Inactivity Timeout | System becomes Inactive when no motion is detected and the inactivity duration exceeds 15 seconds | After more than 15 seconds without motion, the system transitioned to Inactive and the OLED contents were cleared | PASS |
+| Motion Reactivation | Motion detected while the system is Inactive returns it to Active | PIR movement returned the system to the Active state and allowed the OLED to display telemetry again | PASS |
+| Rotary Encoder Clockwise Rotation | Clockwise rotation advances to the next telemetry view | Each clockwise rotation correctly advanced through the available OLED views | PASS |
+| Rotary Encoder Counterclockwise Rotation | Counterclockwise rotation returns to the previous telemetry view | Each counterclockwise rotation correctly moved through the OLED views in reverse order | PASS |
+| OLED Temperature View | OLED displays the current temperature | Temperature data was displayed correctly in degrees Celsius | PASS |
+| OLED Humidity View | OLED displays the current humidity | Humidity data was displayed correctly as a percentage | PASS |
+| OLED Light View | OLED displays the calculated relative light level | Light level was displayed correctly as a percentage | PASS |
+| OLED Motion View | OLED displays the current motion state | The current motion state was displayed correctly | PASS |
+| Display Responsiveness | Sensor and rotary encoder changes are reflected on the OLED without significant delay | Display changes occurred with little to no noticeable delay during the simulation | PASS |
+| Low Temperature Alarm | Temperature at or below 18°C activates the buzzer | The buzzer activated when the low-temperature threshold was reached | PASS |
+| Normal Temperature | Temperature between the alarm thresholds keeps the buzzer inactive | The buzzer remained inactive within the normal temperature range | PASS |
+| High Temperature Alarm | Temperature at or above 30°C activates the buzzer | The buzzer activated when the high-temperature threshold was reached | PASS |
+| Alarm Recovery | Returning the temperature to the normal range disables the buzzer | The buzzer stopped after the temperature returned to the normal range | PASS |
+
+### Sensor Data Verification
+
+The DHT22 temperature and humidity values were adjusted through the Wokwi simulation to verify that changes in the simulated environment were correctly acquired and processed by the ESP32.
+
+Changes in temperature were correctly reflected on the OLED in degrees Celsius. Changes in humidity were also correctly propagated from the simulated DHT22 sensor to the OLED and displayed as percentages.
+
+The Wokwi photoresistor was tested by changing its simulated illumination level. These changes produced corresponding ADC readings that the firmware converted into a relative light percentage. The resulting percentage changed appropriately and was correctly displayed on the OLED.
+
+### Motion Detection and System State Verification
+
+The PIR motion sensor was tested together with the Active/Inactive state management and OLED display behavior.
+
+While the system was Active, detecting motion within the 15-second inactivity period reset the inactivity timer. Repeated movement therefore kept the system in the Active state and prevented the OLED contents from being cleared.
+
+When no motion was detected and the inactivity duration exceeded 15 seconds, the system transitioned to the Inactive state and the OLED contents were cleared.
+
+Motion was then triggered again while the system was Inactive. The PIR detection caused the system to return to the Active state, allowing the OLED to display telemetry again.
+
+The PIR state was also verified through the Motion view of the OLED. The displayed motion status correctly corresponded with the simulated PIR sensor state.
+
+### Rotary Encoder and Display Navigation Verification
+
+The KY-040 rotary encoder was tested to verify navigation between the available OLED telemetry views.
+
+Clockwise rotation advanced through the display modes in the following order:
+
+```text
+Temperature → Humidity → Light → Motion → Temperature
+```
+
+Counterclockwise rotation navigated through the same modes in reverse:
+
+```text
+Temperature → Motion → Light → Humidity → Temperature
+```
+
+The OLED correctly changed to the selected telemetry view after rotary encoder input. Navigation occurred with little to no noticeable delay during the simulation.
+
+The encoder could continuously cycle through the available display modes in either direction, allowing each type of sensor information to be viewed without restarting or interrupting the system.
+
+### OLED Display Verification
+
+The SSD1306 OLED correctly displayed each of the four available telemetry views:
+
+- Temperature in degrees Celsius (°C)
+- Humidity as a percentage (%)
+- Light level as a relative percentage (%)
+- Motion as the current motion state
+
+Sensor values and states were displayed using their appropriate representations. Changes in the simulated sensor values were correctly reflected when their corresponding display mode was selected.
+
+The display also responded appropriately to the system state. During the Active state, the selected telemetry view remained available. When the inactivity duration exceeded 15 seconds without motion, the system became Inactive and the OLED contents were cleared.
+
+Motion detection prevented this transition when movement occurred within the inactivity period by resetting the inactivity timer.
+
+### Temperature Alarm Verification
+
+The temperature alarm was verified by changing the simulated DHT22 temperature across the configured temperature thresholds.
+
+- At or below 18°C, the system entered the low-temperature alarm state and activated the buzzer.
+- Above 18°C and below 30°C, the system remained in the normal temperature state and the buzzer remained inactive.
+- At or above 30°C, the system entered the high-temperature alarm state and activated the buzzer.
+
+The temperature was also returned from an alarm condition to the normal range. The system correctly returned to the normal temperature state and disabled the buzzer.
+
+This verified both activation and recovery of the temperature alarm.
+
+### Overall Result
+
+The Wokwi functional verification demonstrated that the individual hardware interfaces and FreeRTOS tasks operated correctly as an integrated system.
+
+Temperature, humidity, light level, and motion information were correctly acquired and presented on the OLED. The rotary encoder successfully navigated between all four telemetry views with little to no noticeable delay.
+
+PIR motion detection correctly interacted with the system-state logic. Motion within the inactivity period kept the system Active and prevented the OLED contents from being cleared. After more than 15 seconds without motion, the system transitioned to Inactive, while subsequent motion returned it to the Active state.
+
+The temperature alarm also responded correctly to both low and high temperature conditions and returned to its normal state when the temperature returned within the configured range.
+
+All tested functional behaviors operated as intended during the Wokwi simulation.
 
 ## Engineering Decisions
 
