@@ -584,7 +584,109 @@ The unit-test environment is documented separately in the Unit Testing section.
 
 ## Running the Wokwi Simulation
 
+The project supports virtual hardware simulation using Wokwi for Visual Studio Code. This allows the complete ESP32 circuit to run without requiring the physical components.
 
+### Wokwi Project Files
+
+The simulation uses two configuration files located in the project root:
+
+```text
+diagram.json
+wokwi.toml
+```
+
+- `diagram.json` defines the simulated hardware components, wiring, and component settings.
+- `wokwi.toml` tells Wokwi which compiled PlatformIO firmware and ELF files to load.
+
+### Simulated Hardware
+
+The Wokwi circuit contains the following components:
+
+| Component | Wokwi Part | ESP32 Connection |
+| :--- | :--- | :--- |
+| ESP32 | ESP32 DevKit C V4 | Main controller |
+| DHT22 | DHT22 Temperature & Humidity Sensor | GPIO 23 |
+| LDR | Photoresistor Sensor Module | GPIO 4 (ADC) |
+| SSD1306 | 128x64 I2C OLED | SDA GPIO 21, SCL GPIO 22 |
+| KY-040 | Rotary Encoder | CLK GPIO 18, DT GPIO 19 |
+| PIR | Motion Sensor | GPIO 16 |
+| Buzzer | Piezo Buzzer through 220Ω resistor | GPIO 17 |
+
+The DHT22 data line also uses a 1kΩ pull-up resistor. The simulated PIR sensor is configured with a 5-second output delay.
+
+### Wokwi Firmware Configuration
+
+The normal application firmware is selected in `wokwi.toml`:
+
+```toml
+[wokwi]
+version = 1
+
+# --- Standard Environment for Wokwi ---
+firmware = '.pio\build\esp32dev\firmware.bin'
+elf = '.pio\build\esp32dev\firmware.elf'
+
+# --- Unit Testing Environment for Wokwi ---
+#firmware = '.pio\build\esp32dev_test\firmware.bin'
+#elf = '.pio\build\esp32dev_test\firmware.elf'
+```
+
+By default, Wokwi therefore loads the firmware produced by the normal `esp32dev` PlatformIO environment.
+
+### Build Before Running
+
+Before starting the simulation, compile the normal application firmware:
+
+```powershell
+pio run -e esp32dev
+```
+
+The build generates the files referenced by `wokwi.toml`:
+
+```text
+.pio/
+└── build/
+    └── esp32dev/
+        ├── firmware.bin
+        └── firmware.elf
+```
+
+### Start the Simulation
+
+After a successful build:
+
+1. Open the project in Visual Studio Code.
+2. Open the Command Palette using `Ctrl+Shift+P`.
+3. Select Wokwi: Start Simulator.
+4. Wokwi loads `diagram.json` and starts the ESP32 using the firmware specified in `wokwi.toml`.
+5. Use the Wokwi interface to interact with the simulated sensors and input devices.
+6. Observe the ESP32 runtime messages through the serial monitor.
+
+### Interacting with the Simulated Hardware
+
+While the simulation is running:
+
+- Change the DHT22 temperature and humidity to simulate different environmental conditions.
+- Adjust the photoresistor to change the relative light level.
+- Trigger the PIR motion sensor to simulate room movement.
+- Rotate the KY-040 rotary encoder to change the OLED telemetry view.
+- Observe the resulting information on the SSD1306 OLED.
+- Change the DHT22 temperature across the configured alarm thresholds to test the piezo buzzer.
+
+The simulation can therefore reproduce the main hardware inputs and outputs without requiring the physical circuit.
+
+### Running Unit-Test Firmware in Wokwi
+
+The project also contains alternative Wokwi firmware paths for the `esp32dev_test` environment:
+
+```toml
+#firmware = '.pio\build\esp32dev_test\firmware.bin'
+#elf = '.pio\build\esp32dev_test\firmware.elf'
+```
+
+These entries are kept commented out during normal simulation. The standard `esp32dev` firmware remains the default configuration for functional simulation.
+
+Unit testing and its terminal results are documented separately in the Unit Testing section.
 
 ## Unit Testing
 
