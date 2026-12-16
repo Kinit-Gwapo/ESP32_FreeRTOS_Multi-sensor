@@ -109,10 +109,10 @@ namespace app
         AppTasks *self = static_cast<AppTasks *>(pvParameters);
         TickType_t xLastWakeTime = xTaskGetTickCount();
 
-        float temperature = 0.0f;
-        float humidity    = 0.0f;
-        int raw_value     = 0;
-        int percentage    = 0;
+        float temperature;
+        float humidity;
+        int raw_value;
+        int percentage;
 
         while (true)
         {
